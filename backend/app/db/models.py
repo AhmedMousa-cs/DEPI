@@ -436,14 +436,25 @@ class Decision(Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
-    subject_type: Mapped[str] = mapped_column(String(50))
-    subject_id: Mapped[int] = mapped_column(Integer)
-    decision: Mapped[str] = mapped_column(String(20))
+    subject_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    subject_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    decided_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     decided_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    options_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    chosen_option_key: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    constraints_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    source_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("execution_events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_change_id: Mapped[int | None] = mapped_column(
+        ForeignKey("change_requests.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="recorded", index=True)
 
 
 class PlanVersion(Base):

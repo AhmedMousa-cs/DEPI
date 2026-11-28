@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
 from app.api.changes import router as changes_router
+from app.api.decisions import router as decisions_router
 from app.api.events import router as events_router
 from app.api.graph import router as graph_router
 from app.api.jobs import router as jobs_router
@@ -43,6 +44,7 @@ app.include_router(planning_router)
 app.include_router(plan_router)
 app.include_router(scheduling_router)
 app.include_router(rebuild_router)
+app.include_router(decisions_router)
 
 
 @app.get("/health")

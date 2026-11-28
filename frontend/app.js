@@ -10,7 +10,7 @@ const projectState = () => ({
   project: null, team: [], leaders: [], tab: "overview", modal: null, notice: null,
   reqs: [], scope: null, gaps: null, reqFilter: "all", job: null, chain: null,
   stories: [], tasks: [], coverage: null, planReqs: [], planFilter: "all", planJob: null,
-  schedule: null, scheduleJob: null, changes: [],
+  schedule: null, scheduleJob: null, changes: [], events: [],
   planVersions: [], planVersionSel: null, planVersionDetail: null, planGate: null,
   planReviewJob: null, planHealth: null, planRulesOnly: false,
 });

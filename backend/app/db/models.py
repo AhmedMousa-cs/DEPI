@@ -549,3 +549,34 @@ class ScheduleDraft(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ExecutionEvent(Base):
+    """Team leader or PM execution log / event interpretation."""
+
+    __tablename__ = "execution_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    raw_text: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(50), default="general")
+    event_type: Mapped[str] = mapped_column(String(50), default="progress")
+    severity: Mapped[str] = mapped_column(String(20), default="low")
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    evidence: Mapped[str | list | None] = mapped_column(JSON, nullable=True)
+    suggested_action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_task_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    milestone_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(100))
+    run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+

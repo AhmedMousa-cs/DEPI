@@ -112,7 +112,7 @@ def _gantt_flowable(rows, min_d, max_d, today, width=178 * mm):
                 x0 = max(label_w, self._x(r["start"]))
                 x1 = min(label_w + track_w, self._x(r["end"] + timedelta(days=1)))
                 bw = max(2.5 * mm, x1 - x0)
-                color = C_GREEN if r["status"] == "done" else C_ORANGE if r["critical"] else C_BLUE
+                color = C_GREEN if r["status"] == "done" else (C_RED if r["status"] == "blocked" else (C_ORANGE if r["critical"] else C_BLUE))
                 c.setFillColor(color)
                 c.roundRect(x0, y + 0.8 * mm, bw, 4.2 * mm, 2.1 * mm, stroke=0, fill=1)
                 # progress fill (white overlay strip)
@@ -217,7 +217,7 @@ def build_project_pdf(db: Session, project, user) -> bytes:
         story.append(_gantt_flowable(rows, min_d, max_d, today))
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(_fix(
-            "Bar colors: green = done, orange = critical path, blue = regular. A red dot before the label "
+            "Bar colors: green = done, red = blocked, orange = critical path, blue = regular. A red dot before the label "
             "means the task is past its end date and not done; the red vertical line is today."),
             ParagraphStyle("note", fontName="Amiri", fontSize=7.5, leading=10, textColor=C_SOFT)))
     else:

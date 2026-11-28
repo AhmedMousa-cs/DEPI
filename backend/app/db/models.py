@@ -350,6 +350,10 @@ class Task(Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
+    milestone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_milestones.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False)
     story_id: Mapped[int] = mapped_column(
         ForeignKey("user_stories.id", ondelete="CASCADE"), index=True
     )
@@ -576,6 +580,42 @@ class ExecutionEvent(Base):
     run_id: Mapped[int | None] = mapped_column(
         ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ProjectMilestone(Base):
+    __tablename__ = "project_milestones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class RebuildRun(Base):
+    __tablename__ = "rebuild_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    trigger_type: Mapped[str] = mapped_column(String(50))
+    earliest_stage: Mapped[str] = mapped_column(String(50))
+    input_revision: Mapped[str] = mapped_column(String(64), index=True)
+    decision_id: Mapped[int | None] = mapped_column(
+        ForeignKey("decisions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    risk_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="completed", index=True)
+    summary_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

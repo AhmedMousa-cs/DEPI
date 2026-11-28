@@ -1965,7 +1965,49 @@ Object.assign(actions, {
   },
   "plan-approve": () => { state.modal = { type: "plan-approve", detail: state.planVersionDetail }; render(); },
   "plan-reject": () => { state.modal = { type: "plan-reject", detail: state.planVersionDetail }; render(); },
+  "trigger-risk-rebuild": async () => {
+    const context = projectContext;
+    if (!confirm("Trigger risk-only rebuild (reusing published dates without recalculating schedule)?")) return;
+    await post(`/projects/${context.id}/rebuild`, { trigger_type: "risk_only", input_revision: "risk-" + Date.now(), risk_only: true });
+    await Promise.all([reloadProject(context), reloadPlanReview(false, context)]);
+    state.notice = { type: "ok", text: "Risk-only rebuild executed successfully." };
+    render();
+  },
+  "trigger-full-rebuild": async () => {
+    const context = projectContext;
+    if (!confirm("Trigger full selective rebuild?")) return;
+    await post(`/projects/${context.id}/rebuild`, { trigger_type: "manual", input_revision: "full-" + Date.now(), risk_only: false });
+    await Promise.all([reloadProject(context), reloadPlanReview(false, context)]);
+    state.notice = { type: "ok", text: "Full selective rebuild executed successfully." };
+    render();
+  },
+  "create-milestone": async () => {
+    const context = projectContext;
+    const title = prompt("Enter milestone title:");
+    if (!title) return;
+    const due_date = prompt("Enter due date (YYYY-MM-DD, optional):") || null;
+    await post(`/projects/${context.id}/milestones`, { title, due_date: due_date || null });
+    state.notice = { type: "ok", text: "Milestone created successfully." };
+    render();
+  },
+  "toggle-task-lock": async t => {
+    const context = projectContext;
+    const taskId = t.dataset.taskId;
+    const currentLocked = t.dataset.locked === "true";
+    await api(`/projects/${context.id}/tasks/${taskId}/lock`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_locked: !currentLocked })
+    });
+    state.notice = { type: "ok", text: !currentLocked ? "Task locked." : "Task unlocked." };
+    await reloadPlan(context);
+    render();
+  },
 });
+
+function rebuildPmControlsHtml() {
+  return `<div class="card section-card" style="margin-top:16px"><h2>PM Rebuild & Milestones Controls</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" data-action="trigger-risk-rebuild">Risk-only Rebuild</button><button class="btn btn-primary" data-action="trigger-full-rebuild">Full Selective Rebuild</button><button class="btn btn-quiet" data-action="create-milestone">+ New Milestone</button></div></div>`;
+}
 
 Object.assign(submitters, {
   "plan-approve": async form => {

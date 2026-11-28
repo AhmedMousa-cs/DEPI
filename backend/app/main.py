@@ -10,6 +10,7 @@ from app.api.plan import router as plan_router
 from app.api.planning import router as planning_router
 from app.api.portfolio import router as portfolio_router
 from app.api.projects import router as projects_router
+from app.api.rebuild import router as rebuild_router
 from app.api.reports import router as reports_router
 from app.api.review import router as review_router
 from app.api.scheduling import router as scheduling_router
@@ -41,6 +42,7 @@ app.include_router(scope_router)
 app.include_router(planning_router)
 app.include_router(plan_router)
 app.include_router(scheduling_router)
+app.include_router(rebuild_router)
 
 
 @app.get("/health")

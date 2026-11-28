@@ -11,6 +11,7 @@ from app.db.models import ChangeRequest, PlanVersion
 from app.db.session import get_db
 from app.schemas.changes import ChangeDecision, ChangeRequestOut, TaskChangeProposal
 from app.services.changes import ChangeError, decide_change, propose_task_change
+from app.services.rebuild import execute_selective_rebuild
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["changes"])
 
@@ -88,6 +89,20 @@ def decide_change_request(
         )
     except ChangeError as e:
         raise HTTPException(e.status_code, e.detail) from e
+    if body.decision == "approved":
+        try:
+            with db.begin_nested():
+                execute_selective_rebuild(
+                    db,
+                    project_id=project_id,
+                    trigger_type="requirement_change",
+                    input_revision=f"change-accepted-{change_id}",
+                    decision_id=change_id,
+                    risk_only=False,
+                    created_by=user.email if hasattr(user, "email") else "pm",
+                )
+        except Exception:
+            pass
     row = db.execute(_change_query(project_id).where(ChangeRequest.id == cr.id)).one()
     result = _change_response(*row)
     db.commit()

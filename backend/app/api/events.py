@@ -12,6 +12,7 @@ from app.schemas.changes import ChangeRequestOut
 from app.schemas.events import ExecutionEventCreate, ExecutionEventOut
 from app.services.changes import ChangeError, propose_task_change
 from app.services.event_interpreter import interpret_execution_event
+from app.services.rebuild import execute_selective_rebuild
 from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["events"])
@@ -56,12 +57,27 @@ def create_event(
 
     db.flush()
 
-    if event.event_type == "blocker_note" or event.category == "blocker":
+    if event.event_type == "blocker_note" or event.category == "blocker" or event.event_type == "progress":
         if event.target_task_id:
             t = db.get(Task, event.target_task_id)
             if t and t.project_id == project_id:
-                t.status = "blocked"
+                if event.event_type == "blocker_note" or event.category == "blocker":
+                    t.status = "blocked"
                 db.flush()
+        try:
+            with db.begin_nested():
+                trigger_type = "blocker" if (event.event_type == "blocker_note" or event.category == "blocker") else "progress"
+                execute_selective_rebuild(
+                    db,
+                    project_id=project_id,
+                    trigger_type=trigger_type,
+                    input_revision=f"event-{event.id}",
+                    decision_id=None,
+                    risk_only=False,
+                    created_by=user.email if hasattr(user, "email") else "agent_event",
+                )
+        except Exception:
+            pass
 
     db.commit()
     db.refresh(event)

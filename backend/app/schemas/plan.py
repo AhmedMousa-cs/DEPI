@@ -48,7 +48,10 @@ class RiskDraft(BaseModel):
     severity: Severity
     likelihood: Likelihood
     mitigation: str = Field(default="", max_length=1000)
-    evidence_refs: list[EvidenceRef] = Field(min_length=1, max_length=10)
+    # One ref per task on a large plan is natural model behaviour, and a provider that validates the
+    # tool schema server-side (Groq) rejects the whole call when the list is longer. Keep this cap
+    # generous and ask the model for the relevant refs in the prompt and the tool description.
+    evidence_refs: list[EvidenceRef] = Field(min_length=1, max_length=50)
 
 
 class PlanReviewDraft(BaseModel):

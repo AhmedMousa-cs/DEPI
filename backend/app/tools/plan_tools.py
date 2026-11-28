@@ -292,7 +292,7 @@ def build_plan_tools(store: PlanStore, *, bundled_reads: bool = False) -> list:
 
     @tool
     def save_draft_risks(runtime: ToolRuntime[Agent4Context], risks: list[RiskDraft]) -> dict:
-        """Save DRAFT risks for this plan (max 8 per call, highest severity first). Every risk needs severity, likelihood and at least one evidence ref (task/member/requirement ids from the tools, or a conflict key). Drafts only; the PM decides later."""
+        """Save DRAFT risks for this plan (max 8 per call, highest severity first). Every risk needs severity, likelihood and 1-10 evidence refs (the most relevant task/member/requirement ids from the tools, or a conflict key; never one ref per task). Drafts only; the PM decides later."""
         c = runtime.context
         if len(risks) > MAX_AGENT_RISKS:
             return {"saved": 0, "errors": [f"{len(risks)} risks is too many: save at most {MAX_AGENT_RISKS}, "

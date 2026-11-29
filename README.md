@@ -182,7 +182,7 @@ make eval-agent2-quality
 make eval-agent4
 ```
 
-Current state: **607 backend tests**, 48 test modules, deterministic golden projects A/B/C, and a
+Current state: **639 backend tests**, 48 test modules, deterministic golden projects A/B/C, and a
 DeepEval tool-correctness suite for Agent 4.
 
 > Run only **one** pytest session at a time — every run rebuilds the shared `nexus_test` database.

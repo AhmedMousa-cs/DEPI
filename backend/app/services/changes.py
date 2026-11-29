@@ -214,7 +214,7 @@ def decide_change(
         raise ChangeError("already_decided", f"Change request is already {cr.status}", 409)
 
     staged = {}
-    if decision == "approved":
+    if decision in ("approved", "approve", "edit_accept"):
         staged = _stage_change(db, project, cr, pm)
     cr.status = decision
     cr.reviewed_by = pm.id

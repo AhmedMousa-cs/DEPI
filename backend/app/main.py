@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import notifications
 from app.api.auth import router as auth_router
 from app.api.changes import router as changes_router
 from app.api.decisions import router as decisions_router
@@ -45,6 +46,7 @@ app.include_router(plan_router)
 app.include_router(scheduling_router)
 app.include_router(rebuild_router)
 app.include_router(decisions_router)
+app.include_router(notifications.router)
 
 
 @app.get("/health")

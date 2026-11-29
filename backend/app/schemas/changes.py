@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ChangeStatus = Literal["draft", "approved", "rejected"]
+ChangeStatus = Literal["draft", "approved", "rejected", "approve", "edit_accept", "request_info"]
 PublicationStatus = Literal["pending", "published", "rejected", "superseded"]
 
 
@@ -27,8 +27,9 @@ class ChangeDecision(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    decision: Literal["approved", "rejected"]
+    decision: Literal["approved", "rejected", "approve", "edit_accept", "request_info"]
     comment: str = Field(default="", max_length=2000)
+    pm_comment: str | None = Field(default=None, max_length=2000)
 
 
 class ChangeRequestOut(BaseModel):

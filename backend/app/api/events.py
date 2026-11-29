@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.common import get_project_or_404
 from app.auth.dependencies import require_project_access, require_role
-from app.db.models import ExecutionEvent, Task, User
+from app.db.models import ExecutionEvent, Notification, Task, User
 from app.db.session import get_db
 from app.schemas.changes import ChangeRequestOut
 from app.schemas.events import ExecutionEventCreate, ExecutionEventOut
@@ -78,6 +78,16 @@ def create_event(
                 )
         except Exception:
             pass
+
+    if event.event_type == "blocker" or "blocker" in event.raw_text.lower() or "critical" in event.raw_text.lower():
+        db.add(Notification(
+            role_target="PM",
+            project_id=project_id,
+            kind="critical_blocker",
+            title="Critical Blocker Reported",
+            body=event.raw_text[:200],
+            link_tab="decisions",
+        ))
 
     db.commit()
     db.refresh(event)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import inspect
 
 from app.agents import agent4_plan
 from app.audit import write_audit
@@ -9,6 +10,7 @@ from app.db.models import Job, PlanVersion
 from app.db.session import SessionLocal
 from app.services.jobs import JobContext, PermanentJobError, register
 from app.services.plan_versions import current_draft, get_version
+from app.memory import search_project_notes
 
 log = logging.getLogger("nexus.agent4_job")
 
@@ -29,10 +31,28 @@ def run_agent4_review(ctx: JobContext, params: dict) -> str:
         if pv.status != "draft":
             raise PermanentJobError(f"Plan version {pv.version} is '{pv.status}'; only a draft can be reviewed.")
         plan_version_id, version = pv.id, pv.version
+        
+        notes = search_project_notes(db, project_id, "blocker risk delay")
+        memory_context = "\n".join([f"- [{n['source']}] {n['title']}: {n['snippet']}" for n in notes]) if notes else ""
     ctx.heartbeat(progress=10)
 
-    result = agent4_plan.run_agent4(project_id=project_id, plan_version_id=plan_version_id, job_id=ctx.job_id,
-                                    rules_only=bool(params.get("rules_only")))
+    sig = inspect.signature(agent4_plan.run_agent4)
+    run_kwargs = {
+        "project_id": project_id,
+        "plan_version_id": plan_version_id,
+        "job_id": ctx.job_id,
+        "rules_only": bool(params.get("rules_only")),
+    }
+    if memory_context:
+        for p_name in ["memory_context", "memory_notes", "prompt_context", "extra_context", "notes", "context"]:
+            if p_name in sig.parameters:
+                run_kwargs[p_name] = memory_context
+                break
+        else:
+            if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+                run_kwargs["memory_context"] = memory_context
+
+    result = agent4_plan.run_agent4(**run_kwargs)
     ctx.heartbeat(progress=85)
     with SessionLocal() as db:
         write_audit(db, f"agent:{agent4_plan.AGENT}", "agent4.review_completed", "plan_version", plan_version_id,

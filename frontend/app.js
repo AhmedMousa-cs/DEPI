@@ -677,10 +677,10 @@ function portfolioView() {
 
 function projectView() {
   const p = state.project;
-  const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"]];
+  const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"], ["updates", "Updates"]];
   if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"]);
-  const later = ["Updates (next)"];
-  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : overviewView()}`;
+  const later = [];
+  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "updates" ? '<div id="updates-tab-root"></div>' : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : overviewView()}`;
 }
 
 function overviewView() {
@@ -742,6 +742,13 @@ function render() {
   const body = state.page === "project" && state.project ? projectView() : portfolioView();
   app.innerHTML = `<div class="app-shell">${sidebar()}<div class="main-area">${topbar()}<main class="content">${notice ? noticeHtml(notice) : ""}${body}</main></div></div>${state.modal ? (state.modal.type === "decide-req" || state.modal.type === "decide-req-bulk" ? scopeModal() : state.modal.type === "decide-story" || state.modal.type === "decide-task" ? planModal() : state.modal.type === "plan-approve" || state.modal.type === "plan-reject" ? planGateModal() : modalView()) : ""}`;
   translateDom(app);
+  if (state.page === "project" && state.tab === "updates") {
+    const root = document.getElementById("updates-tab-root");
+    const pid = state.project?.id || state.projectId || (typeof projectContext !== 'undefined' ? projectContext?.id : null);
+    if (root && pid && typeof renderUpdatesModule === "function") {
+      renderUpdatesModule(root, pid);
+    }
+  }
 }
 
 function showModalError(msg) {

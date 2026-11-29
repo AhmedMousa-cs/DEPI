@@ -16,7 +16,7 @@ from app.schemas.rebuild import (
     RebuildRunOut,
     TaskLockUpdate,
 )
-from app.services.rebuild import execute_selective_rebuild
+from app.services.rebuild import execute_selective_rebuild, get_rebuild_diff_summary
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["rebuild"])
 
@@ -57,6 +57,34 @@ def list_rebuild_runs(
         .order_by(RebuildRun.created_at.desc())
     ).all()
     return list(runs)
+
+
+@router.get("/rebuild/latest-diff", response_model=dict)
+def get_latest_rebuild_diff(
+    project_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("PM")),
+):
+    get_project_or_404(db, project_id)
+    summary = get_rebuild_diff_summary(db, project_id, rebuild_run_id=None)
+    if not summary:
+        raise HTTPException(404, "No rebuild run found")
+    return summary
+
+
+@router.get("/rebuild/runs/{run_id}/diff", response_model=dict)
+def get_rebuild_run_diff(
+    project_id: int,
+    run_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("PM")),
+):
+    get_project_or_404(db, project_id)
+    summary = get_rebuild_diff_summary(db, project_id, rebuild_run_id=run_id)
+    if not summary:
+        raise HTTPException(404, "Rebuild run not found")
+    return summary
+
 
 
 @router.post("/milestones", response_model=MilestoneOut, status_code=201)

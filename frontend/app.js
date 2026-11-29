@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 /* NEXUS front-end (M2): talks to the FastAPI backend. PostgreSQL is the source of truth;
    nothing business-related is stored in the browser. */
 
@@ -678,9 +678,9 @@ function portfolioView() {
 function projectView() {
   const p = state.project;
   const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"]];
-  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"]);
-  const later = ["Updates (next)", "Decisions (next)"];
-  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : overviewView()}`;
+  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"]);
+  const later = ["Updates (next)"];
+  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : overviewView()}`;
 }
 
 function overviewView() {
@@ -1088,6 +1088,7 @@ const projectTabs = {
     jobKey: "planReviewJob", types: ["agent3.schedule", "agent4.review"],
   },
   changes: { load: reloadChanges },
+  decisions: { id: "decisions", label: "Decisions", load: () => {} },
 };
 
 async function loadProjectJobs(context) {
@@ -1580,7 +1581,7 @@ function changeView() {
 
   const chips = `<div class="pf-chips">${pfChip(open.length, t("Proposed changes"), open.length ? "warn" : "ok")}${pfChip(high.length, t("High impact"), high.length ? "bad" : "ok")}${pfChip(pending.length, t("Awaiting plan approval"), pending.length ? "warn" : "")}${pfChip(applied.length, t("Applied"), "")}</div>`;
   const empty = `<div class="empty"><div class="empty-icon">✎</div><h3>${t("No change requests")}</h3><p>${t("Propose a task change from the Work plan to see its impact.")}</p></div>`;
-  return `<div class="page-head"><div><h1>${t("Changes")}</h1><p>${t("Accept a proposal to create a draft plan. Approve the draft in Plan review to publish the changes.")}</p></div></div>${chips}<section class="card"><div class="card-body">${list.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>`;
+  return `<div class="page-head"><div><h1>${t("Changes")}</h1><p>${t("Accept a proposal to create a draft plan. Approve the draft in Plan review to publish the changes.")}</p></div></div>${chips}<section class="card"><div class="card-body">${list.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>${isPM() ? rebuildPmControlsHtml() : ""}`;
 }
 
 function proposeChangeModal(task) {
@@ -2073,3 +2074,4 @@ Object.assign(submitters, {
     render();
   },
 });
+

@@ -156,3 +156,85 @@ def execute_selective_rebuild(
     db.refresh(rebuild_run)
 
     return rebuild_run
+
+
+def get_rebuild_diff_summary(
+    db: Session,
+    project_id: int,
+    rebuild_run_id: int | None = None,
+) -> dict | None:
+    """Get post-rebuild diff & simulation summary for a project rebuild run."""
+    if rebuild_run_id is not None:
+        rebuild_run = db.get(RebuildRun, rebuild_run_id)
+        if not rebuild_run or rebuild_run.project_id != project_id:
+            return None
+    else:
+        rebuild_run = db.scalars(
+            select(RebuildRun)
+            .where(RebuildRun.project_id == project_id)
+            .order_by(RebuildRun.created_at.desc(), RebuildRun.id.desc())
+        ).first()
+
+    if not rebuild_run:
+        return None
+
+    tasks = db.scalars(select(Task).where(Task.project_id == project_id)).all()
+    preserved_task_count = sum(1 for t in tasks if getattr(t, "is_locked", False))
+    regenerated_task_count = len(tasks) - preserved_task_count
+
+    draft_version_num = rebuild_run.summary_json.get("draft_version") if rebuild_run.summary_json else None
+    draft_pv = None
+    if draft_version_num is not None:
+        draft_pv = db.scalars(
+            select(PlanVersion)
+            .where(PlanVersion.project_id == project_id, PlanVersion.version == draft_version_num)
+        ).first()
+    if not draft_pv:
+        draft_pv = db.scalars(
+            select(PlanVersion)
+            .where(PlanVersion.project_id == project_id)
+            .order_by(PlanVersion.version.desc())
+        ).first()
+
+    after_snapshot = draft_pv.snapshot if draft_pv and draft_pv.snapshot else {}
+    diff_summary = draft_pv.diff_from_prev if draft_pv and draft_pv.diff_from_prev else {}
+
+    base_pv = None
+    if draft_pv and draft_pv.base_version is not None:
+        base_pv = db.scalars(
+            select(PlanVersion)
+            .where(PlanVersion.project_id == project_id, PlanVersion.version == draft_pv.base_version)
+        ).first()
+    if not base_pv:
+        base_pv = db.scalars(
+            select(PlanVersion)
+            .where(PlanVersion.project_id == project_id, PlanVersion.status == "approved")
+            .order_by(PlanVersion.version.desc())
+        ).first()
+    before_snapshot = base_pv.snapshot if base_pv and base_pv.snapshot else {}
+
+    from app.db.models import ProjectMilestone
+    milestones = db.scalars(select(ProjectMilestone).where(ProjectMilestone.project_id == project_id)).all()
+    impacted_milestones = [
+        {
+            "id": m.id,
+            "title": m.title,
+            "due_date": str(m.due_date) if m.due_date else None,
+        }
+        for m in milestones
+    ]
+
+    return {
+        "run_id": rebuild_run.id,
+        "trigger_type": rebuild_run.trigger_type,
+        "status": rebuild_run.status,
+        "decision_id": rebuild_run.decision_id,
+        "preserved_task_count": preserved_task_count,
+        "regenerated_task_count": regenerated_task_count,
+        "diff_summary": diff_summary,
+        "before_snapshot": before_snapshot,
+        "after_snapshot": after_snapshot,
+        "impacted_milestones": impacted_milestones,
+        "created_at": rebuild_run.created_at,
+    }
+

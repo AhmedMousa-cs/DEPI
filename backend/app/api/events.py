@@ -79,7 +79,7 @@ def create_event(
         except Exception:
             pass
 
-    if event.event_type == "blocker" or "blocker" in event.raw_text.lower() or "critical" in event.raw_text.lower():
+    if event.event_type in ("blocker", "blocker_note") or "blocker" in event.raw_text.lower() or "critical" in event.raw_text.lower():
         db.add(Notification(
             role_target="PM",
             project_id=project_id,

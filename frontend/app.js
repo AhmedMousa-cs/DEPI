@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 /* NEXUS front-end (M2): talks to the FastAPI backend. PostgreSQL is the source of truth;
    nothing business-related is stored in the browser. */
 
@@ -14,7 +14,7 @@ const projectState = () => ({
   planVersions: [], planVersionSel: null, planVersionDetail: null, planGate: null,
   planReviewJob: null, planHealth: null, planRulesOnly: false,
 });
-const state = { ...projectState(), me: null, projects: [], page: "portfolio", navOpen: false, pf: null, theme: localStorage.getItem("nx-theme") || "light", lang: localStorage.getItem("nx-lang") || "en" };
+const state = { ...projectState(), me: null, projects: [], page: "portfolio", navOpen: false, pf: null, theme: localStorage.getItem("nx-theme") || "light", lang: localStorage.getItem("nx-lang") || "en", notifications: [], unreadNotificationsCount: 0, notificationsOpen: false };
 let projectContext = null;
 let tabRequest = 0;
 const app = document.getElementById("app");
@@ -582,7 +582,9 @@ function sidebar() {
 
 function topbar() {
   const crumb = state.page === "project" && state.project ? state.project.name || "Project" : "Portfolio";
-  return `<header class="topbar"><div style="display:flex;gap:12px;align-items:center"><button class="btn btn-secondary btn-small mobile-menu" data-action="toggle-nav">☰</button><div class="crumb">NEXUS / <b>${esc(crumb)}</b></div></div><div class="top-actions"><button class="btn btn-secondary btn-small" data-action="toggle-lang" title="Switch language">${state.lang === "ar" ? "EN" : "ع"}</button><button class="btn btn-secondary btn-small" data-action="toggle-theme" title="Toggle dark mode">${state.theme === "dark" ? "☀️" : "🌙"}</button><span class="badge">${esc(state.me.role)}</span><span class="subtle">${esc(state.me.name)}</span><button class="btn btn-secondary btn-small" data-action="logout">${t("Sign out")}</button></div></header>`;
+  const items = (state.notifications || []).map(n => `<div class="project-row" data-action="read-notification" data-id="${n.id}" style="cursor:pointer;padding:8px 10px;opacity:${n.is_read ? "0.65" : "1"}"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px"><span>${esc(n.title)}</span>${n.is_read ? "" : '<span class="badge blue">New</span>'}</div><div class="subtle" style="font-size:12px;margin-top:2px">${esc(n.body)}</div></div></div>`).join("");
+  const dropdown = state.notificationsOpen ? `<div class="card" style="position:absolute;right:0;top:calc(100% + 8px);width:340px;max-height:380px;overflow-y:auto;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.18)"><div class="card-body" style="padding:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Notifications</strong><span class="subtle" style="font-size:12px">${state.unreadNotificationsCount || 0} unread</span></div>${items ? `<div class="project-list">${items}</div>` : '<p class="subtle" style="margin:8px 0">No notifications yet.</p>'}</div></div>` : "";
+  return `<header class="topbar"><div style="display:flex;gap:12px;align-items:center"><button class="btn btn-secondary btn-small mobile-menu" data-action="toggle-nav">☰</button><div class="crumb">NEXUS / <b>${esc(crumb)}</b></div></div><div class="top-actions" style="position:relative"><button class="btn btn-secondary btn-small" data-action="toggle-lang" title="Switch language">${state.lang === "ar" ? "EN" : "ع"}</button><button class="btn btn-secondary btn-small" data-action="toggle-theme" title="Toggle dark mode">${state.theme === "dark" ? "☀️" : "🌙"}</button><button class="btn btn-secondary btn-small" data-action="toggle-notifications" title="Notifications">🔔 <span class="badge">${state.unreadNotificationsCount || 0}</span></button>${dropdown}<span class="badge">${esc(state.me.role)}</span><span class="subtle">${esc(state.me.name)}</span><button class="btn btn-secondary btn-small" data-action="logout">${t("Sign out")}</button></div></header>`;
 }
 
 function noticeHtml(n) { return `<div class="callout ${n.type === "ok" ? "" : "warning"}" style="white-space:pre-wrap">${esc(n.text)}</div>`; }
@@ -762,6 +764,39 @@ function closeModal() { state.modal = null; render(); }
 const actions = {
   "toggle-nav": () => { state.navOpen = !state.navOpen; render(); },
   "toggle-theme": () => { state.theme = state.theme === "dark" ? "light" : "dark"; localStorage.setItem("nx-theme", state.theme); applyPrefs(); render(); },
+  "toggle-notifications": async () => {
+    state.notificationsOpen = !state.notificationsOpen;
+    render();
+    if (state.notificationsOpen) {
+      const res = await apiFetch("/notifications"); const list = res.ok ? await res.json() : [];
+      state.notifications = Array.isArray(list) ? list : [];
+      state.unreadNotificationsCount = state.notifications.filter(n => !n.is_read).length;
+      render();
+    }
+  },
+  "read-notification": async el => {
+    const id = el.dataset.id;
+    await apiFetch(`/notifications/${id}/read`, { method: "POST" });
+    state.notifications = (state.notifications || []).map(n => String(n.id) === String(id) ? { ...n, is_read: true } : n);
+    state.unreadNotificationsCount = state.notifications.filter(n => !n.is_read).length;
+    state.notificationsOpen = false;
+    render();
+  },
+  "change-decide-4": async el => {
+    const id = el.dataset.id;
+    const action = el.dataset.decision;
+    const comment = window.prompt(`Optional PM comment for "${action}":`, "") || "";
+    let edits = null;
+    if (action === "edit_accept") {
+      const raw = window.prompt("Enter JSON edits (e.g. {\"title\": \"Updated title\"}):", "{}");
+      if (raw === null) return;
+      edits = JSON.parse(raw || "{}");
+    }
+    await post(`/projects/${state.project.id}/changes/${id}/decide`, { action, comment, edits });
+    await reloadProject();
+    state.notice = { type: "ok", text: `Change request #${id} updated (${action}).` };
+    render();
+  },
   "toggle-lang": () => { state.lang = state.lang === "ar" ? "en" : "ar"; localStorage.setItem("nx-lang", state.lang); applyPrefs(); render(); },
   "logout": () => logout(),
   "go-portfolio": async () => {
@@ -1571,7 +1606,7 @@ function changeView() {
     const [label, color] = c.status === "draft" ? ["Proposed", "blue"] : c.status === "rejected" ? ["Proposal rejected", "red"] : CHANGE_PUBLICATION[c.publication_status] || ["Applied", "green"];
     const linkedVersion = c.plan_version == null ? "" : `<span class="subtle">${t("Plan")} v${esc(c.plan_version)}</span>`;
     const decided = c.status === "draft"
-      ? `<div class="item-actions" style="margin-top:8px"><button class="btn btn-primary btn-small" data-action="change-decide" data-id="${esc(c.id)}" data-status="approved">${t("Accept proposal")}</button><button class="btn btn-danger btn-small" data-action="change-decide" data-id="${esc(c.id)}" data-status="rejected">${t("Reject proposal")}</button></div>`
+      ? `<div class="item-actions" style="margin-top:8px"><button class="btn btn-primary btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="approve">${t("Approve")}</button><button class="btn btn-secondary btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="edit_accept">${t("Edit & Accept")}</button><button class="btn btn-danger btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="reject">${t("Reject")}</button><button class="btn btn-quiet btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="request_info">${t("Request Info")}</button></div>`
       : c.publication_status === "pending" && c.plan_version != null
         ? `<div class="item-actions" style="margin-top:8px"><button class="btn btn-primary btn-small" data-action="tab" data-tab="planreview" data-version="${esc(c.plan_version)}">${t("Review plan")}</button></div>`
         : "";
@@ -2082,3 +2117,22 @@ Object.assign(submitters, {
   },
 });
 
+
+
+async function refreshNotifications() {
+  try {
+    if (typeof apiFetch !== "function" || !state.me) return;
+    const res = await apiFetch("/notifications");
+    if (!res.ok) return;
+    const list = await res.json();
+    state.notifications = Array.isArray(list) ? list : [];
+    const nextUnread = state.notifications.filter(n => !n.is_read).length;
+    if (nextUnread !== state.unreadNotificationsCount) {
+      state.unreadNotificationsCount = nextUnread;
+      const badge = document.querySelector('[data-action="toggle-notifications"] .badge');
+      if (badge) badge.textContent = String(nextUnread);
+    }
+  } catch (_) {}
+}
+setTimeout(refreshNotifications, 800);
+setInterval(refreshNotifications, 15000);

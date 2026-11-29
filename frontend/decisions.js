@@ -55,42 +55,42 @@
 
     const card = document.createElement("div");
     card.className = "card section-card decisions-module-card";
-    card.style.cssText = "margin-top:16px; background:#18181b; color:#e4e4e7; border:1px solid #27272a; border-radius:8px; padding:20px;";
+    card.style.cssText = "margin-top:16px; background:var(--surface); color:var(--ink); border:1px solid var(--bg); border-radius:8px; padding:20px;";
 
     card.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h2 style="margin:0; font-size:18px; color:#f4f4f5;">Decision Memory &amp; Structured Options</h2>
-        <span style="font-size:12px; background:#27272a; color:#a1a1aa; padding:2px 8px; border-radius:4px;">PM Decision Engine</span>
+        <h2 style="margin:0; font-size:18px; color:var(--ink);">Decision Memory &amp; Structured Options</h2>
+        <span style="font-size:12px; background:var(--bg); color:var(--ink-soft); padding:2px 8px; border-radius:4px;">PM Decision Engine</span>
       </div>
       <div id="decisions-banner" style="display:none; padding:10px 14px; border-radius:6px; margin-bottom:14px; font-size:13px;"></div>
       <div style="margin-bottom:16px;">
-        <label style="display:block; font-size:13px; font-weight:500; margin-bottom:6px; color:#d4d4d8;">Scenario / Blocker Summary</label>
+        <label style="display:block; font-size:13px; font-weight:500; margin-bottom:6px; color:var(--ink);">Scenario / Blocker Summary</label>
         <div style="display:flex; gap:8px;">
-          <input type="text" id="decision-summary-input" placeholder="e.g., Backend task delayed by 3 days" style="flex:1; background:#27272a; border:1px solid #3f3f46; color:#f4f4f5; padding:8px 12px; border-radius:6px; font-size:13px;">
+          <input type="text" id="decision-summary-input" placeholder="e.g., Backend task delayed by 3 days" style="flex:1; background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:8px 12px; border-radius:6px; font-size:13px;">
           <button id="btn-generate-options" class="btn btn-primary" style="background:#2563eb; color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">Generate Options</button>
         </div>
       </div>
       <div id="decision-options-container" style="margin-bottom:16px; display:none;">
-        <h3 style="font-size:14px; color:#f4f4f5; margin-bottom:8px;">Select Trade-off Option</h3>
+        <h3 style="font-size:14px; color:var(--ink); margin-bottom:8px;">Select Trade-off Option</h3>
         <div id="options-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;"></div>
       </div>
-      <div id="decision-form-container" style="display:none; background:#222225; padding:16px; border-radius:6px; border:1px solid #3f3f46; margin-bottom:16px;">
-        <h3 style="font-size:14px; color:#f4f4f5; margin-top:0; margin-bottom:10px;">Record Decision &amp; Apply Rebuild</h3>
-        <input type="text" id="decision-title-input" placeholder="Decision Title" style="width:100%; margin-bottom:8px; background:#27272a; border:1px solid #3f3f46; color:#f4f4f5; padding:6px 10px; border-radius:4px; font-size:13px;">
-        <textarea id="decision-rationale-input" rows="2" placeholder="PM Rationale..." style="width:100%; margin-bottom:10px; background:#27272a; border:1px solid #3f3f46; color:#f4f4f5; padding:6px 10px; border-radius:4px; font-size:13px;"></textarea>
+      <div id="decision-form-container" style="display:none; background:var(--surface); padding:16px; border-radius:6px; border:1px solid var(--line); margin-bottom:16px;">
+        <h3 style="font-size:14px; color:var(--ink); margin-top:0; margin-bottom:10px;">Record Decision &amp; Apply Rebuild</h3>
+        <input type="text" id="decision-title-input" placeholder="Decision Title" style="width:100%; margin-bottom:8px; background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:6px 10px; border-radius:4px; font-size:13px;">
+        <textarea id="decision-rationale-input" rows="2" placeholder="PM Rationale..." style="width:100%; margin-bottom:10px; background:var(--bg); border:1px solid var(--line); color:var(--ink); padding:6px 10px; border-radius:4px; font-size:13px;"></textarea>
         <button id="btn-save-apply" class="btn btn-primary" style="background:#16a34a; color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:500;">Save &amp; Apply Rebuild</button>
       </div>
       <div style="margin-bottom:16px;">
-        <h3 style="font-size:14px; color:#f4f4f5; margin-bottom:8px;">Decision Memory (Past Decisions)</h3>
-        <div id="decision-memory-list" style="max-height:200px; overflow-y:auto; border:1px solid #27272a; border-radius:6px; padding:8px; background:#121214;"></div>
+        <h3 style="font-size:14px; color:var(--ink); margin-bottom:8px;">Decision Memory (Past Decisions)</h3>
+        <div id="decision-memory-list" style="max-height:200px; overflow-y:auto; border:1px solid var(--bg); border-radius:6px; padding:8px; background:var(--surface);"></div>
       </div>
-      <div style="border-top:1px solid #27272a; padding-top:16px;">
+      <div style="border-top:1px solid var(--bg); padding-top:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <h3 style="font-size:14px; color:#f4f4f5; margin:0;">Latest Rebuild Diff &amp; Impact Summary</h3>
-          <button id="btn-refresh-diff" class="btn btn-sm" style="background:#27272a; color:#a1a1aa; border:1px solid #3f3f46; padding:4px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Refresh Diff</button>
+          <h3 style="font-size:14px; color:var(--ink); margin:0;">Latest Rebuild Diff &amp; Impact Summary</h3>
+          <button id="btn-refresh-diff" class="btn btn-sm" style="background:var(--bg); color:var(--ink-soft); border:1px solid var(--line); padding:4px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Refresh Diff</button>
         </div>
-        <div id="rebuild-diff-container" style="background:#121214; border:1px solid #27272a; border-radius:6px; padding:12px; font-size:12px; color:#d4d4d8;">
-          <div style="color:#71717a; text-align:center; padding:8px;">No rebuild run or diff loaded yet.</div>
+        <div id="rebuild-diff-container" style="background:var(--surface); border:1px solid var(--bg); border-radius:6px; padding:12px; font-size:12px; color:var(--ink);">
+          <div style="color:var(--ink-soft); text-align:center; padding:8px;">No rebuild run or diff loaded yet.</div>
         </div>
       </div>
     `;
@@ -123,17 +123,17 @@
         const res = await apiCall(`/projects/${projectId}/decisions`);
         const decisions = Array.isArray(res) ? res : (res.decisions || []);
         if (!decisions.length) {
-          memoryList.innerHTML = `<div style="color:#71717a; font-size:12px; text-align:center; padding:12px;">No recorded decisions yet.</div>`;
+          memoryList.innerHTML = `<div style="color:var(--ink-soft); font-size:12px; text-align:center; padding:12px;">No recorded decisions yet.</div>`;
           return;
         }
         memoryList.innerHTML = decisions.map(d => `
-          <div style="background:#1e1e22; border:1px solid #27272a; border-radius:4px; padding:8px; margin-bottom:6px; font-size:12px;">
+          <div style="background:var(--surface); border:1px solid var(--bg); border-radius:4px; padding:8px; margin-bottom:6px; font-size:12px;">
             <div style="display:flex; justify-content:space-between;">
-              <strong style="color:#f4f4f5;">${escHtml(d.title || "Decision #" + d.id)}</strong>
-              <span style="color:#a1a1aa; font-size:11px;">${escHtml(d.status || "recorded")}</span>
+              <strong style="color:var(--ink);">${escHtml(d.title || "Decision #" + d.id)}</strong>
+              <span style="color:var(--ink-soft); font-size:11px;">${escHtml(d.status || "recorded")}</span>
             </div>
             <div style="color:#38bdf8;">Option: <code>${escHtml(d.chosen_option_key || "—")}</code></div>
-            <div style="color:#d4d4d8;">${escHtml(d.rationale || d.reason || "—")}</div>
+            <div style="color:var(--ink);">${escHtml(d.rationale || d.reason || "—")}</div>
           </div>
         `).join("");
       } catch (e) {
@@ -147,36 +147,36 @@
       try {
         const diff = await apiCall(`/projects/${projectId}/rebuild/latest-diff`);
         if (!diff || !diff.run_id) {
-          diffContainer.innerHTML = `<div style="color:#71717a; text-align:center; padding:8px;">No rebuild run found.</div>`;
+          diffContainer.innerHTML = `<div style="color:var(--ink-soft); text-align:center; padding:8px;">No rebuild run found.</div>`;
           return;
         }
         const diffSummaryStr = JSON.stringify(diff.diff_summary || {}, null, 2);
         const milestonesHtml = (diff.impacted_milestones || []).map(m => `
-          <div style="background:#1e1e22; border:1px solid #27272a; padding:4px 8px; border-radius:4px; margin-bottom:4px; display:flex; justify-content:space-between;">
-            <span style="color:#f4f4f5;">${escHtml(m.title)}</span>
+          <div style="background:var(--surface); border:1px solid var(--bg); padding:4px 8px; border-radius:4px; margin-bottom:4px; display:flex; justify-content:space-between;">
+            <span style="color:var(--ink);">${escHtml(m.title)}</span>
             <span style="color:#38bdf8;">Due: ${escHtml(m.due_date || "—")}</span>
           </div>
-        `).join("") || `<div style="color:#71717a;">No impacted milestones.</div>`;
+        `).join("") || `<div style="color:var(--ink-soft);">No impacted milestones.</div>`;
 
         diffContainer.innerHTML = `
           <div style="display:flex; gap:16px; margin-bottom:10px; flex-wrap:wrap;">
-            <div><strong style="color:#f4f4f5;">Run ID:</strong> #${diff.run_id}</div>
-            <div><strong style="color:#f4f4f5;">Trigger:</strong> ${escHtml(diff.trigger_type)}</div>
-            <div><strong style="color:#f4f4f5;">Status:</strong> <span style="color:${(diff.status === 'success' || diff.status === 'completed') ? '#34d399' : '#f87171'};">${escHtml(diff.status)}</span></div>
-            <div><strong style="color:#f4f4f5;">Preserved / Regenerated:</strong> <span style="color:#38bdf8;">${diff.preserved_task_count} / ${diff.regenerated_task_count}</span></div>
+            <div><strong style="color:var(--ink);">Run ID:</strong> #${diff.run_id}</div>
+            <div><strong style="color:var(--ink);">Trigger:</strong> ${escHtml(diff.trigger_type)}</div>
+            <div><strong style="color:var(--ink);">Status:</strong> <span style="color:${(diff.status === 'success' || diff.status === 'completed') ? '#34d399' : '#f87171'};">${escHtml(diff.status)}</span></div>
+            <div><strong style="color:var(--ink);">Preserved / Regenerated:</strong> <span style="color:#38bdf8;">${diff.preserved_task_count} / ${diff.regenerated_task_count}</span></div>
           </div>
           <div style="margin-bottom:10px;">
-            <strong style="color:#f4f4f5; display:block; margin-bottom:4px;">Diff Summary:</strong>
-            <pre style="background:#18181b; padding:8px; border-radius:4px; border:1px solid #27272a; color:#a1a1aa; margin:0; font-family:monospace; font-size:11px; overflow-x:auto; max-height:120px;">${escHtml(diffSummaryStr)}</pre>
+            <strong style="color:var(--ink); display:block; margin-bottom:4px;">Diff Summary:</strong>
+            <pre style="background:var(--surface); padding:8px; border-radius:4px; border:1px solid var(--bg); color:var(--ink-soft); margin:0; font-family:monospace; font-size:11px; overflow-x:auto; max-height:120px;">${escHtml(diffSummaryStr)}</pre>
           </div>
           <div>
-            <strong style="color:#f4f4f5; display:block; margin-bottom:4px;">Impacted Milestones:</strong>
+            <strong style="color:var(--ink); display:block; margin-bottom:4px;">Impacted Milestones:</strong>
             <div style="max-height:100px; overflow-y:auto;">${milestonesHtml}</div>
           </div>
         `;
       } catch (e) {
         if (e.message && e.message.includes("HTTP 404")) {
-          diffContainer.innerHTML = `<div style="color:#71717a; text-align:center; padding:8px;">No rebuild runs recorded yet.</div>`;
+          diffContainer.innerHTML = `<div style="color:var(--ink-soft); text-align:center; padding:8px;">No rebuild runs recorded yet.</div>`;
         } else {
           diffContainer.innerHTML = `<div style="color:#f87171; font-size:12px; text-align:center; padding:8px;">Latest rebuild diff unavailable: ${escHtml(e.message)}</div>`;
         }
@@ -203,16 +203,16 @@
         currentOptions = resp.options || [];
         optionsContainer.style.display = "block";
         optionsGrid.innerHTML = currentOptions.map(opt => `
-          <div class="option-card" data-key="${escHtml(opt.key)}" style="background:#222225; border:1px solid #3f3f46; border-radius:6px; padding:10px; cursor:pointer;">
-            <strong style="color:#f4f4f5; font-size:13px; display:block; margin-bottom:4px;">${escHtml(opt.title)}</strong>
-            <p style="color:#a1a1aa; font-size:12px; margin:0 0 6px 0;">${escHtml(opt.impact_summary)}</p>
+          <div class="option-card" data-key="${escHtml(opt.key)}" style="background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:10px; cursor:pointer;">
+            <strong style="color:var(--ink); font-size:13px; display:block; margin-bottom:4px;">${escHtml(opt.title)}</strong>
+            <p style="color:var(--ink-soft); font-size:12px; margin:0 0 6px 0;">${escHtml(opt.impact_summary)}</p>
             <span style="font-size:11px; color:#38bdf8;">Trigger: ${escHtml(opt.recommended_trigger_type)}</span>
           </div>
         `).join("");
 
         optionsGrid.querySelectorAll(".option-card").forEach(el => {
           el.addEventListener("click", () => {
-            optionsGrid.querySelectorAll(".option-card").forEach(c => c.style.borderColor = "#3f3f46");
+            optionsGrid.querySelectorAll(".option-card").forEach(c => c.style.borderColor = "var(--line)");
             el.style.borderColor = "#3b82f6";
             selectedOptionKey = el.dataset.key;
             const chosen = currentOptions.find(o => o.key === selectedOptionKey);

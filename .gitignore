@@ -16,6 +16,9 @@ node_modules/
 pgdata/
 uploads/
 
+# demo database snapshots (scripts/backup-demo.ps1)
+backups/
+
 # eval run logs (results JSON is committed)
 evals/results/*.log
 

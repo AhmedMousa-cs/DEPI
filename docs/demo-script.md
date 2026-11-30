@@ -16,6 +16,7 @@ cd frontend && python -m http.server 5500
 
 - [ ] http://localhost:8000/health returns `{"status":"ok"}`
 - [ ] `docker compose exec api alembic current` prints one revision marked `(head)`
+- [ ] `pwsh scripts/verify-demo.ps1` prints `READY - 18/18 checks passed`
 - [ ] http://localhost:5500 loads the login screen
 - [ ] `pm@nexus.test` / `pm12345` signs in and the **Portfolio** page renders cards
 - [ ] `GROQ_API_KEY` is set in `.env` (the LLM acts need it)
@@ -43,6 +44,26 @@ decision**, **Approve plan** is enabled, and one confirm writes the dates.
 **Freshness check:** if the project you demo already has a draft, open **Plan review**.
 If approving later says the inputs changed, re-run Agent 3 (the `⋯ More` menu → *Re-run Agent 3*)
 then review again. Two minutes, before the audience.
+
+**Safety net (once, before you rehearse).** Approving a plan is irreversible: it writes the task
+dates, closes the gate and archives the draft risks. Take a snapshot first, so a wrong click costs
+30 seconds instead of a rebuild:
+
+```powershell
+pwsh scripts/backup-demo.ps1        # dumps nexus into backups/ and prints the project state
+pwsh scripts/restore-demo.ps1 -Yes  # restores the newest dump, then re-runs the pre-flight
+pwsh scripts/verify-demo.ps1        # 18 read-only checks, exits 1 if the demo is not ready
+```
+
+`restore-demo.ps1` stops the api and worker, recreates the database, runs `alembic upgrade head`,
+starts the services again and then runs the pre-flight. To prove a dump without touching the live
+database, restore it into a scratch one: `pwsh scripts/restore-demo.ps1 -TargetDb nexus_restoretest`.
+The pre-flight covers health, the single Alembic head, the worker, the PM login, the draft and its
+gate state, warnings, risks, task dates, change requests, open jobs, the portfolio chips, the PDF
+and today's token spend — and it never approves or rejects anything.
+
+**Session length.** `.env` sets `JWT_EXPIRE_MINUTES=480` for the demo so a long rehearsal never
+expires mid-session; the default in `.env.example` stays 60.
 
 ---
 

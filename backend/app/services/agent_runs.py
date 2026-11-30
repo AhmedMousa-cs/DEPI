@@ -44,9 +44,17 @@ def reserve_run(*, project_id: int, job_id: int | None, agent: str, model: str, 
                                                    else_=AgentRun.total_tokens)), 0))
                 .where(AgentRun.job_id == job_id)
             )
-            if used + reserve_tokens > settings.max_tokens_per_job:
+            budget = settings.max_tokens_per_job
+            remaining = budget - used
+            if reserve_tokens > budget:
                 rejection = ("job_token_budget",
-                             f"job token budget exceeded ({used}+{reserve_tokens} > {settings.max_tokens_per_job})")
+                             f"job token budget exceeded: one call reserves {reserve_tokens} > {budget}")
+            elif remaining <= 0:
+                rejection = ("job_token_budget", f"job token budget exhausted ({used} >= {budget})")
+            elif reserve_tokens > remaining:
+                # A retry after a failed attempt keeps the tokens it already spent, so the pessimistic
+                # reserve no longer fits. Let it use what is left instead of deadlocking the job forever.
+                reserve_tokens = remaining
         if rejection is None:
             spent = db.scalar(select(func.coalesce(func.sum(AgentRun.cost_usd), 0))
                               .where(AgentRun.created_at >= day_start, AgentRun.status.in_(("completed", "failed"))))
@@ -67,7 +75,8 @@ def reserve_run(*, project_id: int, job_id: int | None, agent: str, model: str, 
                         after={"project_id": project_id, "job_id": job_id, "kind": rejection[0], "message": rejection[1]})
         else:
             write_audit(db, _actor(agent), "agent.run.started", "agent_run", run.id,
-                        after={"project_id": project_id, "job_id": job_id, "model": model, "prompt_version": prompt_version})
+                        after={"project_id": project_id, "job_id": job_id, "model": model,
+                               "prompt_version": prompt_version, "reserved_tokens": reserve_tokens})
         db.commit()
         run_id = run.id
     if rejection:

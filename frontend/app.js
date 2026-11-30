@@ -657,7 +657,7 @@ function pfRisks() {
     const value = pf.risks.risks.filter(r => r.type === type).length;
     return { name: t(type), value, color: type === "schedule" ? "var(--red)" : type === "resource" ? "var(--orange)" : "var(--blue)", suffix: String(value) };
   }).filter(bar => bar.value > 0))}</div><div class="pf-chart-card"><h3>${t("Open risks")}</h3><div class="pf-donut-wrap">${pfDonut(severityStats)}${pfLegend(severityStats)}</div></div></div>` : "";
-  return `<div class="pf-chips">${pfChip(s.total, t("Open risks"), s.total ? "warn" : "ok")}${pfChip(s.high, t("High severity"), s.high ? "bad" : "ok")}${pfChip(s.medium, t("Medium severity"), "")}</div>${chart}${sections || `<div class="empty"><div class="empty-icon">🎉</div><h3>${t("No risks detected")}</h3><p>${t("Everything is on track — keep it that way.")}</p></div>`}`;
+  return `<div class="pf-chips">${pfChip(s.total, t("Open risks"), s.total ? "warn" : "ok")}${s.critical ? pfChip(s.critical, t("Critical"), "bad") : ""}${pfChip(s.high, t("High severity"), s.high ? "bad" : "ok")}${pfChip(s.medium, t("Medium severity"), "")}</div>${chart}${sections || `<div class="empty"><div class="empty-icon">🎉</div><h3>${t("No risks detected")}</h3><p>${t("Everything is on track — keep it that way.")}</p></div>`}`;
 }
 
 function pfAssistant() {

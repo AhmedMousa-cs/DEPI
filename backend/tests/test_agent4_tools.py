@@ -1,9 +1,11 @@
 """Agent 4 tools: no ids in the schema, read-only vs draft-only writes, isolation (in-memory store)."""
 import json
 
+import pytest
 from langchain.agents.middleware import AgentMiddleware  # noqa: F401  (import check)
 
 from app.agents.agent4_testing import InMemoryPlanStore, sample_snapshot
+from app.schemas.plan import RiskDraft
 from app.tools.plan_tools import READ_TOOL_NAMES, WRITE_TOOL_NAMES, build_plan_tools
 
 
@@ -83,6 +85,17 @@ def test_save_draft_risks_schema_has_no_status_field():
     schema = tools_by_name()["save_draft_risks"].tool_call_schema.model_json_schema()
     risk = schema["$defs"]["RiskDraft"]["properties"]
     assert "status" not in risk and {"severity", "likelihood", "evidence_refs"} <= set(risk)
+
+
+def test_a_risk_can_cite_every_task_on_a_medium_plan():
+    """Groq rejects the whole tool call when a list exceeds maxItems, so the cap must fit real plans."""
+    refs = [{"type": "task", "id": i} for i in range(1, 22)]  # 21 tasks, one ref each
+    RiskDraft.model_validate({"title": "Every task is unassigned", "description": "No owner on any task.",
+                              "severity": "high", "likelihood": "high", "evidence_refs": refs})
+    with pytest.raises(ValueError):
+        RiskDraft.model_validate({"title": "Runaway evidence", "description": "Too many refs.",
+                                  "severity": "low", "likelihood": "low",
+                                  "evidence_refs": [{"type": "task", "id": i} for i in range(51)]})
 
 
 def test_get_plan_health_returns_the_deterministic_brief():

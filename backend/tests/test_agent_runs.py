@@ -186,10 +186,36 @@ def test_per_job_budget_counts_previous_runs(monkeypatch):
     jid = add_job(p)
     with SessionLocal() as s:
         s.add(AgentRun(project_id=p, job_id=jid, agent="agent1", model=MODEL, prompt_version="v0",
-                       status="completed", total_tokens=11900))
+                       status="completed", total_tokens=12000))
         s.commit()
-    with pytest.raises(BudgetExceeded):
-        go(p, job_id=jid)  # 11900 + reserve(~101) > 12000
+    with pytest.raises(BudgetExceeded) as e:
+        go(p, job_id=jid)  # the job already spent its whole 12000 budget
+    assert e.value.kind == "job_token_budget"
+
+
+def test_retry_reserves_only_the_remaining_job_budget(monkeypatch):
+    """A failed attempt keeps its tokens; the retry must still run (job 65 regression)."""
+    p = pid()
+    jid = add_job(p)
+    with SessionLocal() as s:
+        s.add(AgentRun(project_id=p, job_id=jid, agent="agent1", model=MODEL, prompt_version="v0",
+                       status="failed", total_tokens=11950))
+        s.commit()
+    run_id = agent_runs.reserve_run(project_id=p, job_id=jid, agent="agent1", model=MODEL, prompt_version="v0",
+                                    input_hash=None, reserve_tokens=101, reserve_cost=Decimal("0.1"))
+    with SessionLocal() as s:
+        assert s.get(AgentRun, run_id).reserved_tokens == 50  # capped, not rejected
+
+
+def test_retry_after_a_failed_attempt_can_finish_the_job(monkeypatch):
+    p = pid()
+    jid = add_job(p)
+    with SessionLocal() as s:
+        s.add(AgentRun(project_id=p, job_id=jid, agent="agent1", model=MODEL, prompt_version="v0",
+                       status="failed", total_tokens=11950))
+        s.commit()
+    go(p, job_id=jid)  # reserve (~101) > remaining (50) is capped instead of failing the job
+    assert runs()[-1].status == "completed"
 
 
 def test_daily_budget_rejects_before_calling_the_model(monkeypatch):

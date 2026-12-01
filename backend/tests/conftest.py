@@ -158,6 +158,21 @@ def fake_gap_llm(monkeypatch):
     monkeypatch.setattr("app.services.coverage_gaps.run_structured", fake)
 
 
+@pytest.fixture(autouse=True)
+def fake_event_interpreter_llm(monkeypatch):
+    """Execution-event interpretation never talks to a real provider in tests.
+
+    The interpreter falls back to its deterministic parser, which is what the event
+    tests assert on.
+    """
+    from app.llm.errors import LLMConfigurationError
+
+    def unavailable():
+        raise LLMConfigurationError("LLM disabled in tests")
+
+    monkeypatch.setattr("app.services.event_interpreter.get_llm_model", unavailable)
+
+
 @pytest.fixture
 def db_session():
     """

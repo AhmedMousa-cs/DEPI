@@ -22,6 +22,17 @@ class ChangeError(Exception):
 
 EDITABLE_FIELDS = ("title", "estimate_hours", "start", "end", "assignee_member_id")
 
+# UI action -> stored ChangeRequest.status. The four-action review sends "approve",
+# "edit_accept" and "request_info"; the persisted status must stay in the published
+# vocabulary that plan_approval and the change API understand.
+_DECISION_STATUS = {
+    "approved": "approved",
+    "approve": "approved",
+    "edit_accept": "approved",
+    "rejected": "rejected",
+    "request_info": "draft",
+}
+
 
 def task_change_baseline(task: Task) -> dict:
     return {
@@ -200,7 +211,7 @@ def propose_task_change(
 
 def decide_change(
     db: Session, *, project_id: int, change_id: int, decision: str,
-    comment: str | None, pm,
+    comment: str | None, pm, edits: dict | None = None,
 ) -> ChangeRequest:
     project = db.scalar(select(Project).where(Project.id == project_id).with_for_update()
                         .execution_options(populate_existing=True))
@@ -213,10 +224,17 @@ def decide_change(
     if cr.status != "draft":
         raise ChangeError("already_decided", f"Change request is already {cr.status}", 409)
 
+    if decision == "edit_accept" and edits:
+        cleaned = {k: v for k, v in edits.items() if k in EDITABLE_FIELDS}
+        if cleaned:
+            cr.payload = {**cr.payload, "after": {**cr.payload.get("after", {}), **cleaned}}
+
     staged = {}
-    if decision == "approved":
+    if decision in ("approved", "approve", "edit_accept"):
         staged = _stage_change(db, project, cr, pm)
-    cr.status = decision
+    # Decisions are recorded with their stored status, not the UI action name:
+    # plan_approval and the change API both publish only changes with status "approved".
+    cr.status = _DECISION_STATUS[decision]
     cr.reviewed_by = pm.id
     cr.reviewed_at = datetime.now(timezone.utc)
 

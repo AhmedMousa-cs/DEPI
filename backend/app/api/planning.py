@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.common import get_project_or_404
 from app.audit import user_actor, write_audit
-from app.auth.dependencies import require_role
+from app.auth.dependencies import require_project_access, require_role
 from app.db.models import AgentRun, Decision, Task, TaskDependency, User, UserStory
 from app.db.session import get_db
 from app.observability.langfuse import send_pm_score
@@ -262,10 +262,13 @@ def list_tasks(
     review_status: ReviewStatus | None = None,
     story_id: int | None = None,
     db: Session = Depends(get_db),
-    user: User = Depends(require_role("PM")),
+    user: User = Depends(require_project_access),
 ):
     get_project_or_404(db, project_id)
     stmt = select(Task).where(Task.project_id == project_id)
+    if user.role != "PM":
+        # Team leaders see the published plan only, never unreviewed drafts.
+        stmt = stmt.where(Task.review_status == "approved")
     if review_status is not None:
         stmt = stmt.where(Task.review_status == review_status)
     if story_id is not None:

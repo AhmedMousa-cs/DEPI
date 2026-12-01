@@ -350,6 +350,10 @@ class Task(Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
+    milestone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_milestones.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    is_locked: Mapped[bool] = mapped_column(Boolean, default=False)
     story_id: Mapped[int] = mapped_column(
         ForeignKey("user_stories.id", ondelete="CASCADE"), index=True
     )
@@ -432,14 +436,25 @@ class Decision(Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
-    subject_type: Mapped[str] = mapped_column(String(50))
-    subject_id: Mapped[int] = mapped_column(Integer)
-    decision: Mapped[str] = mapped_column(String(20))
+    subject_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    subject_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decision: Mapped[str | None] = mapped_column(String(20), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    decided_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     decided_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    options_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    chosen_option_key: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    constraints_json: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    source_event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("execution_events.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    source_change_id: Mapped[int | None] = mapped_column(
+        ForeignKey("change_requests.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(20), default="recorded", index=True)
 
 
 class PlanVersion(Base):
@@ -546,6 +561,92 @@ class ScheduleDraft(Base):
     created_by_agent: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ExecutionEvent(Base):
+    """Team leader or PM execution log / event interpretation."""
+
+    __tablename__ = "execution_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    raw_text: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(String(255))
+    category: Mapped[str] = mapped_column(String(50), default="general")
+    event_type: Mapped[str] = mapped_column(String(50), default="progress")
+    severity: Mapped[str] = mapped_column(String(20), default="low")
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    evidence: Mapped[str | list | None] = mapped_column(JSON, nullable=True)
+    suggested_action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    target_task_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    milestone_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(100))
+    run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ProjectMilestone(Base):
+    __tablename__ = "project_milestones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class RebuildRun(Base):
+    __tablename__ = "rebuild_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    trigger_type: Mapped[str] = mapped_column(String(50))
+    earliest_stage: Mapped[str] = mapped_column(String(50))
+    input_revision: Mapped[str] = mapped_column(String(64), index=True)
+    decision_id: Mapped[int | None] = mapped_column(
+        ForeignKey("decisions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    risk_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="completed", index=True)
+    summary_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    role_target: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(50))
+    title: Mapped[str] = mapped_column(String(255))
+    body: Mapped[str] = mapped_column(Text)
+    link_tab: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

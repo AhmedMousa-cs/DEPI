@@ -10,11 +10,11 @@ const projectState = () => ({
   project: null, team: [], leaders: [], tab: "overview", modal: null, notice: null,
   reqs: [], scope: null, gaps: null, reqFilter: "all", job: null, chain: null,
   stories: [], tasks: [], coverage: null, planReqs: [], planFilter: "all", planJob: null,
-  schedule: null, scheduleJob: null, changes: [],
+  schedule: null, scheduleJob: null, changes: [], events: [],
   planVersions: [], planVersionSel: null, planVersionDetail: null, planGate: null,
   planReviewJob: null, planHealth: null, planRulesOnly: false,
 });
-const state = { ...projectState(), me: null, projects: [], page: "portfolio", navOpen: false, pf: null, theme: localStorage.getItem("nx-theme") || "light", lang: localStorage.getItem("nx-lang") || "en" };
+const state = { ...projectState(), me: null, projects: [], page: "portfolio", navOpen: false, pf: null, theme: localStorage.getItem("nx-theme") || "light", lang: localStorage.getItem("nx-lang") || "en", notifications: [], unreadNotificationsCount: 0, notificationsOpen: false };
 let projectContext = null;
 let tabRequest = 0;
 const app = document.getElementById("app");
@@ -583,7 +583,9 @@ function sidebar() {
 
 function topbar() {
   const crumb = state.page === "project" && state.project ? state.project.name || "Project" : "Portfolio";
-  return `<header class="topbar"><div style="display:flex;gap:12px;align-items:center"><button class="btn btn-secondary btn-small mobile-menu" data-action="toggle-nav">☰</button><div class="crumb">NEXUS / <b>${esc(crumb)}</b></div></div><div class="top-actions"><button class="btn btn-secondary btn-small" data-action="toggle-lang" title="Switch language">${state.lang === "ar" ? "EN" : "ع"}</button><button class="btn btn-secondary btn-small" data-action="toggle-theme" title="Toggle dark mode">${state.theme === "dark" ? "☀️" : "🌙"}</button><span class="badge">${esc(state.me.role)}</span><span class="subtle">${esc(state.me.name)}</span><button class="btn btn-secondary btn-small" data-action="logout">${t("Sign out")}</button></div></header>`;
+  const items = (state.notifications || []).map(n => `<div class="project-row" data-action="read-notification" data-id="${n.id}" style="cursor:pointer;padding:8px 10px;opacity:${n.is_read ? "0.65" : "1"}"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px"><span>${esc(n.title)}</span>${n.is_read ? "" : '<span class="badge blue">New</span>'}</div><div class="subtle" style="font-size:12px;margin-top:2px">${esc(n.body)}</div></div></div>`).join("");
+  const dropdown = state.notificationsOpen ? `<div class="card" style="position:absolute;right:0;top:calc(100% + 8px);width:340px;max-height:380px;overflow-y:auto;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.18)"><div class="card-body" style="padding:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Notifications</strong><span class="subtle" style="font-size:12px">${state.unreadNotificationsCount || 0} unread</span></div>${items ? `<div class="project-list">${items}</div>` : '<p class="subtle" style="margin:8px 0">No notifications yet.</p>'}</div></div>` : "";
+  return `<header class="topbar"><div style="display:flex;gap:12px;align-items:center"><button class="btn btn-secondary btn-small mobile-menu" data-action="toggle-nav">☰</button><div class="crumb">NEXUS / <b>${esc(crumb)}</b></div></div><div class="top-actions" style="position:relative"><button class="btn btn-secondary btn-small" data-action="toggle-lang" title="Switch language">${state.lang === "ar" ? "EN" : "ع"}</button><button class="btn btn-secondary btn-small" data-action="toggle-theme" title="Toggle dark mode">${state.theme === "dark" ? "☀️" : "🌙"}</button><button class="btn btn-secondary btn-small" data-action="toggle-notifications" title="Notifications">🔔 <span class="badge">${state.unreadNotificationsCount || 0}</span></button>${dropdown}<span class="badge">${esc(state.me.role)}</span><span class="subtle">${esc(state.me.name)}</span><button class="btn btn-secondary btn-small" data-action="logout">${t("Sign out")}</button></div></header>`;
 }
 
 function noticeHtml(n) { return `<div class="callout ${n.type === "ok" ? "" : "warning"}" style="white-space:pre-wrap">${esc(n.text)}</div>`; }
@@ -682,10 +684,10 @@ function portfolioView() {
 
 function projectView() {
   const p = state.project;
-  const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"]];
-  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"]);
-  const later = ["Updates (next)", "Decisions (next)"];
-  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : overviewView()}`;
+  const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"], ["updates", "Updates"]];
+  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"]);
+  const later = [];
+  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "updates" ? '<div id="updates-tab-root"></div>' : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : overviewView()}`;
 }
 
 function overviewView() {
@@ -747,6 +749,15 @@ function render() {
   const body = state.page === "project" && state.project ? projectView() : portfolioView();
   app.innerHTML = `<div class="app-shell">${sidebar()}<div class="main-area">${topbar()}<main class="content">${notice ? noticeHtml(notice) : ""}${body}</main></div></div>${state.modal ? (state.modal.type === "decide-req" || state.modal.type === "decide-req-bulk" ? scopeModal() : state.modal.type === "decide-story" || state.modal.type === "decide-task" ? planModal() : state.modal.type === "plan-approve" || state.modal.type === "plan-reject" ? planGateModal() : modalView()) : ""}`;
   translateDom(app);
+  const projectId = state.page === "project" && state.project ? state.project.id : null;
+  if (projectId && state.tab === "updates") {
+    const root = document.getElementById("updates-tab-root");
+    if (root && typeof renderUpdatesModule === "function") renderUpdatesModule(root, projectId);
+  }
+  if (projectId && state.tab === "decisions") {
+    const root = document.getElementById("decisions-tab-root");
+    if (root && typeof renderDecisionsModule === "function") renderDecisionsModule(root, projectId);
+  }
 }
 
 function showModalError(msg) {
@@ -760,6 +771,51 @@ function closeModal() { state.modal = null; render(); }
 const actions = {
   "toggle-nav": () => { state.navOpen = !state.navOpen; render(); },
   "toggle-theme": () => { state.theme = state.theme === "dark" ? "light" : "dark"; localStorage.setItem("nx-theme", state.theme); applyPrefs(); render(); },
+  "toggle-notifications": async () => {
+    state.notificationsOpen = !state.notificationsOpen;
+    render();
+    if (state.notificationsOpen) {
+      const res = await apiFetch("/notifications"); const list = res.ok ? await res.json() : [];
+      state.notifications = Array.isArray(list) ? list : [];
+      state.unreadNotificationsCount = state.notifications.filter(n => !n.is_read).length;
+      render();
+    }
+  },
+  "read-notification": async el => {
+    const id = el.dataset.id;
+    await apiFetch(`/notifications/${id}/read`, { method: "POST" });
+    state.notifications = (state.notifications || []).map(n => String(n.id) === String(id) ? { ...n, is_read: true } : n);
+    state.unreadNotificationsCount = state.notifications.filter(n => !n.is_read).length;
+    state.notificationsOpen = false;
+    render();
+  },
+  "change-decide-4": async el => {
+    const id = el.dataset.id;
+    const action = el.dataset.decision;
+    const comment = window.prompt(`Optional PM comment for "${action}":`, "") || "";
+    let edits = null;
+    if (action === "edit_accept") {
+      const raw = window.prompt("Enter JSON edits (e.g. {\"title\": \"Updated title\"}):", "{}");
+      if (raw === null) return;
+      try {
+        edits = JSON.parse(raw || "{}");
+      } catch (_) {
+        state.notice = { type: "warning", text: "Those edits are not valid JSON. Nothing was changed." };
+        render();
+        return;
+      }
+    }
+    try {
+      await post(`/projects/${state.project.id}/changes/${id}/decision`, {
+        decision: action, comment, pm_comment: comment || null, edits,
+      });
+      await reloadProject();
+      state.notice = { type: "ok", text: `Change request #${id} updated (${action}).` };
+    } catch (err) {
+      state.notice = { type: "warning", text: `Change request #${id} was not updated: ${err.message}` };
+    }
+    render();
+  },
   "toggle-lang": () => { state.lang = state.lang === "ar" ? "en" : "ar"; localStorage.setItem("nx-lang", state.lang); applyPrefs(); render(); },
   "logout": () => logout(),
   "go-portfolio": async () => {
@@ -1096,6 +1152,7 @@ const projectTabs = {
     jobKey: "planReviewJob", types: ["agent3.schedule", "agent4.review"],
   },
   changes: { load: reloadChanges },
+  decisions: { id: "decisions", label: "Decisions", load: () => {} },
 };
 
 async function loadProjectJobs(context) {
@@ -1571,7 +1628,7 @@ function changeView() {
     const [label, color] = c.status === "draft" ? ["Proposed", "blue"] : c.status === "rejected" ? ["Proposal rejected", "red"] : CHANGE_PUBLICATION[c.publication_status] || ["Applied", "green"];
     const linkedVersion = c.plan_version == null ? "" : `<span class="subtle">${t("Plan")} v${esc(c.plan_version)}</span>`;
     const decided = c.status === "draft"
-      ? `<div class="item-actions" style="margin-top:8px"><button class="btn btn-primary btn-small" data-action="change-decide" data-id="${esc(c.id)}" data-status="approved">${t("Accept proposal")}</button><button class="btn btn-danger btn-small" data-action="change-decide" data-id="${esc(c.id)}" data-status="rejected">${t("Reject proposal")}</button></div>`
+      ? `<div class="item-actions" style="margin-top:8px"><button class="btn btn-primary btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="approve">${t("Approve")}</button><button class="btn btn-secondary btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="edit_accept">${t("Edit & Accept")}</button><button class="btn btn-danger btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="rejected">${t("Reject")}</button><button class="btn btn-quiet btn-small" data-action="change-decide-4" data-id="${esc(c.id)}" data-decision="request_info">${t("Request Info")}</button></div>`
       : c.publication_status === "pending" && c.plan_version != null
         ? `<div class="item-actions" style="margin-top:8px"><button class="btn btn-primary btn-small" data-action="tab" data-tab="planreview" data-version="${esc(c.plan_version)}">${t("Review plan")}</button></div>`
         : "";
@@ -1588,7 +1645,7 @@ function changeView() {
 
   const chips = `<div class="pf-chips">${pfChip(open.length, t("Proposed changes"), open.length ? "warn" : "ok")}${pfChip(high.length, t("High impact"), high.length ? "bad" : "ok")}${pfChip(pending.length, t("Awaiting plan approval"), pending.length ? "warn" : "")}${pfChip(applied.length, t("Applied"), "")}</div>`;
   const empty = `<div class="empty"><div class="empty-icon">✎</div><h3>${t("No change requests")}</h3><p>${t("Propose a task change from the Work plan to see its impact.")}</p></div>`;
-  return `<div class="page-head"><div><h1>${t("Changes")}</h1><p>${t("Accept a proposal to create a draft plan. Approve the draft in Plan review to publish the changes.")}</p></div></div>${chips}<section class="card"><div class="card-body">${list.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>`;
+  return `<div class="page-head"><div><h1>${t("Changes")}</h1><p>${t("Accept a proposal to create a draft plan. Approve the draft in Plan review to publish the changes.")}</p></div></div>${chips}<section class="card"><div class="card-body">${list.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>${isPM() ? rebuildPmControlsHtml() : ""}`;
 }
 
 function proposeChangeModal(task) {
@@ -1985,7 +2042,61 @@ Object.assign(actions, {
   },
   "plan-approve": () => { state.modal = { type: "plan-approve", detail: state.planVersionDetail }; render(); },
   "plan-reject": () => { state.modal = { type: "plan-reject", detail: state.planVersionDetail }; render(); },
+  "trigger-risk-rebuild": async () => {
+    const context = projectContext;
+    if (!confirm("Trigger risk-only rebuild (reusing published dates without recalculating schedule)?")) return;
+    try {
+      await post(`/projects/${context.id}/rebuild`, { trigger_type: "risk_only", input_revision: "risk-" + Date.now(), risk_only: true });
+      await Promise.all([reloadProject(context), reloadPlanReview(false, context)]);
+      state.notice = { type: "ok", text: "Risk-only rebuild executed successfully." };
+    } catch (err) {
+      state.notice = { type: "warning", text: `Rebuild was not started: ${err.message}` };
+    }
+    render();
+  },
+  "trigger-full-rebuild": async () => {
+    const context = projectContext;
+    if (!confirm("Trigger full selective rebuild?")) return;
+    try {
+      await post(`/projects/${context.id}/rebuild`, { trigger_type: "manual", input_revision: "full-" + Date.now(), risk_only: false });
+      await Promise.all([reloadProject(context), reloadPlanReview(false, context)]);
+      state.notice = { type: "ok", text: "Full selective rebuild executed successfully." };
+    } catch (err) {
+      state.notice = { type: "warning", text: `Rebuild was not started: ${err.message}` };
+    }
+    render();
+  },
+  "create-milestone": async () => {
+    const context = projectContext;
+    const title = prompt("Enter milestone title:");
+    if (!title) return;
+    const due_date = prompt("Enter due date (YYYY-MM-DD, optional):") || null;
+    try {
+      await post(`/projects/${context.id}/milestones`, { title, due_date: due_date || null });
+      state.notice = { type: "ok", text: "Milestone created successfully." };
+    } catch (err) {
+      state.notice = { type: "warning", text: `Milestone was not created: ${err.message}` };
+    }
+    render();
+  },
+  "toggle-task-lock": async t => {
+    const context = projectContext;
+    const taskId = t.dataset.taskId;
+    const currentLocked = t.dataset.locked === "true";
+    try {
+      await patch(`/projects/${context.id}/tasks/${taskId}/lock`, { is_locked: !currentLocked });
+      state.notice = { type: "ok", text: !currentLocked ? "Task locked." : "Task unlocked." };
+      await reloadPlan(context);
+    } catch (err) {
+      state.notice = { type: "warning", text: `Task lock was not changed: ${err.message}` };
+    }
+    render();
+  },
 });
+
+function rebuildPmControlsHtml() {
+  return `<div class="card section-card" style="margin-top:16px"><h2>PM Rebuild & Milestones Controls</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" data-action="trigger-risk-rebuild">Risk-only Rebuild</button><button class="btn btn-primary" data-action="trigger-full-rebuild">Full Selective Rebuild</button><button class="btn btn-quiet" data-action="create-milestone">+ New Milestone</button></div></div>`;
+}
 
 Object.assign(submitters, {
   "plan-approve": async form => {
@@ -2051,3 +2162,23 @@ Object.assign(submitters, {
     render();
   },
 });
+
+
+
+async function refreshNotifications() {
+  try {
+    if (typeof apiFetch !== "function" || !state.me) return;
+    const res = await apiFetch("/notifications");
+    if (!res.ok) return;
+    const list = await res.json();
+    state.notifications = Array.isArray(list) ? list : [];
+    const nextUnread = state.notifications.filter(n => !n.is_read).length;
+    if (nextUnread !== state.unreadNotificationsCount) {
+      state.unreadNotificationsCount = nextUnread;
+      const badge = document.querySelector('[data-action="toggle-notifications"] .badge');
+      if (badge) badge.textContent = String(nextUnread);
+    }
+  } catch (_) {}
+}
+setTimeout(refreshNotifications, 800);
+setInterval(refreshNotifications, 15000);

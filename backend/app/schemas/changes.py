@@ -27,8 +27,11 @@ class ChangeDecision(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    decision: Literal["approved", "rejected"]
+    decision: Literal["approved", "rejected", "approve", "edit_accept", "request_info"]
     comment: str = Field(default="", max_length=2000)
+    pm_comment: str | None = Field(default=None, max_length=2000)
+    # Optional field overrides applied before staging an "edit_accept" decision.
+    edits: dict | None = None
 
 
 class ChangeRequestOut(BaseModel):

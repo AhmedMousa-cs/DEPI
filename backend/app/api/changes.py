@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.common import get_project_or_404
 from app.auth.dependencies import require_role
-from app.db.models import ChangeRequest, PlanVersion
+from app.db.models import ChangeRequest, Notification, PlanVersion
 from app.db.session import get_db
 from app.schemas.changes import ChangeDecision, ChangeRequestOut, TaskChangeProposal
 from app.services.changes import ChangeError, decide_change, propose_task_change
@@ -81,13 +81,22 @@ def decide_change_request(
     user=Depends(require_role("PM")),
 ):
     get_project_or_404(db, project_id)
+    pm_comment = body.pm_comment or body.comment or None
     try:
         cr = decide_change(
             db, project_id=project_id, change_id=change_id,
-            decision=body.decision, comment=body.comment or None, pm=user,
+            decision=body.decision, comment=pm_comment, pm=user, edits=body.edits,
         )
     except ChangeError as e:
         raise HTTPException(e.status_code, e.detail) from e
+    db.add(Notification(
+        role_target="TL",
+        project_id=project_id,
+        kind=f"change_{body.decision}",
+        title=f"Change Request: {body.decision}",
+        body=pm_comment or "PM updated your request",
+        link_tab="updates",
+    ))
     row = db.execute(_change_query(project_id).where(ChangeRequest.id == cr.id)).one()
     result = _change_response(*row)
     db.commit()

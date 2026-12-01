@@ -112,10 +112,18 @@ def test_planning_endpoints_are_pm_only():
     sids, tids = seed_plan(pid, [req])
     tl = tl_headers()
     assign_tl(pid)
-    for suffix in ("/stories", "/tasks", "/planning/coverage", f"/stories/{sids[0]}", f"/tasks/{tids[0]}"):
+    for suffix in ("/stories", "/planning/coverage", f"/stories/{sids[0]}", f"/tasks/{tids[0]}"):
         assert client.get(url(pid, suffix)).status_code == 401
         assert client.get(url(pid, suffix), headers=tl).status_code == 403
         assert client.get(url(pid, suffix), headers=pm).status_code == 200
+
+    # The task LIST is readable by an assigned team leader (the Updates tab links an
+    # update to a task), but only the published plan is visible: these tasks are drafts.
+    assert client.get(url(pid, "/tasks")).status_code == 401
+    assert client.get(url(pid, "/tasks"), headers=pm).status_code == 200
+    r_tl_tasks = client.get(url(pid, "/tasks"), headers=tl)
+    assert r_tl_tasks.status_code == 200
+    assert r_tl_tasks.json() == []
 
 
 def test_team_leader_cannot_decide_agent2_output():

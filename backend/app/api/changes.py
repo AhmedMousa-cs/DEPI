@@ -92,8 +92,10 @@ def decide_change_request(
     db.add(Notification(
         role_target="TL",
         project_id=project_id,
-        kind=f"change_{body.decision}",
-        title=f"Change Request: {body.decision}",
+        kind=f"change_{cr.status}" if cr.status in ("approved", "rejected") else "change_info_requested",
+        title=("Change request approved" if cr.status == "approved"
+               else "Change request rejected" if cr.status == "rejected"
+               else "Change request needs more information"),
         body=pm_comment or "PM updated your request",
         link_tab="updates",
     ))

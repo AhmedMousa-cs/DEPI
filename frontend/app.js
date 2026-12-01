@@ -790,6 +790,7 @@ const actions = {
     render();
   },
   "change-decide-4": async el => {
+    const context = projectContext;
     const id = el.dataset.id;
     const action = el.dataset.decision;
     const comment = window.prompt(`Optional PM comment for "${action}":`, "") || "";
@@ -805,14 +806,23 @@ const actions = {
         return;
       }
     }
+    el.disabled = true;
     try {
-      await post(`/projects/${state.project.id}/changes/${id}/decision`, {
+      const change = await post(`/projects/${context.id}/changes/${id}/decision`, {
         decision: action, comment, pm_comment: comment || null, edits,
       });
-      await reloadProject();
-      state.notice = { type: "ok", text: `Change request #${id} updated (${action}).` };
+      if (!isCurrentProject(context)) return;
+      state.changes = state.changes.map(row => row.id === change.id ? change : row);
+      const text = change.publication_status === "pending"
+        ? "Proposal accepted. Review the draft plan to publish the change. The current plan stays live in the meantime."
+        : action === "request_info"
+          ? "More information requested. The change stays open."
+          : action === "rejected" ? "Change request rejected." : "Change request updated.";
+      state.notice = { type: "ok", text };
     } catch (err) {
       state.notice = { type: "warning", text: `Change request #${id} was not updated: ${err.message}` };
+    } finally {
+      el.disabled = false;
     }
     render();
   },

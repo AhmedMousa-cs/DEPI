@@ -132,3 +132,38 @@ def test_convert_event_to_change_request_and_rbac(monkeypatch):
         assert cr is not None
         assert cr.target_task_id == tid
 
+
+
+def test_team_leader_task_list_is_published_plan_only():
+    """The Updates tab needs a task list, but a team leader must never see unreviewed drafts."""
+    pm = pm_headers()
+    pid = make_project(pm)["id"]
+    foreign_pid = make_project(pm)["id"]
+    assign_tl(pid)
+
+    approved_id = _seed_story_task(pid, "Approved task", estimate=4, review="approved")
+    draft_id = _seed_story_task(pid, "Unreviewed draft task", estimate=4, review="draft")
+
+    tl = tl_headers()
+
+    # The PM still sees the full working set, drafts included.
+    r_pm = client.get(f"/projects/{pid}/tasks", headers=pm)
+    assert r_pm.status_code == 200, r_pm.text
+    assert {t["id"] for t in r_pm.json()} == {approved_id, draft_id}
+
+    # The team leader sees the published plan only.
+    r_tl = client.get(f"/projects/{pid}/tasks", headers=tl)
+    assert r_tl.status_code == 200, r_tl.text
+    assert [t["id"] for t in r_tl.json()] == [approved_id]
+
+    # Asking for the draft explicitly does not widen the scope.
+    r_tl_draft = client.get(f"/projects/{pid}/tasks?review_status=draft", headers=tl)
+    assert r_tl_draft.status_code == 200, r_tl_draft.text
+    assert r_tl_draft.json() == []
+
+    # A project the team leader does not belong to is forbidden, not empty.
+    r_foreign = client.get(f"/projects/{foreign_pid}/tasks", headers=tl)
+    assert r_foreign.status_code == 403, r_foreign.text
+
+    # Anonymous access is rejected before any scoping happens.
+    assert client.get(f"/projects/{pid}/tasks").status_code == 401

@@ -1,6 +1,8 @@
 # NEXUS demo script
 
-**Full flow, M2 → M6-B, ~13 minutes.** Every label below matches the UI exactly.
+**Full flow, M2 → M6-B plus execution updates, selective rebuild and the decision engine, ~18 minutes.**
+The core pipeline and gate is ~13 minutes; Acts 9–11 add ~5 and can be cut short if the panel is tight.
+Every label below matches the UI exactly.
 
 ---
 
@@ -92,8 +94,10 @@ expires mid-session; the default in `.env.example` stays 60.
 
 1. **Projects** → **+ New project**.
 2. Name: `Clinic Appointment Booking`.
-3. Paste the brief from `docs/project-a-brief.md`.
-4. Save, then **Sources** tab → upload `demo_data/project-a-transcript.txt`.
+3. **Target end date**: four weeks out — this is the deadline the **Absorb Delay** option measures its
+   buffer against, so the decision acts (9–11) need it.
+4. Paste the brief from `docs/project-a-brief.md`.
+5. Save, then **Sources** tab → upload `demo_data/project-a-transcript.txt`.
 
 > "The brief and the transcript are the only inputs. Uploads are treated as untrusted text —
 > an injection guard strips instructions aimed at the model."
@@ -176,12 +180,72 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 3. Chips update (overall %, done/total, in progress, overdue).
 4. Go back to **Portfolio**: the project card reflects the new progress immediately.
 
-> "Execution is recorded by the PM. Agents never touch status or progress."
+> "Status and percent are human-recorded; the plan dates stay behind the gate."
 
 ---
 
-## Act 9 · Change management (2 min)
+## Act 9 · Execution updates — the team reports, the PM is notified (1.5 min)
 
+1. **Updates** tab. The form is **Submit Execution Update**; the feed below is
+   **Updates & History Feed**.
+2. **Linked Task**: pick a task that is still `todo` (not one you started in Act 8).
+3. **Update Type**: **Blocker** · **Severity Hint**: **High / Critical**.
+4. **Update Text**: `The clinic's third-party API is not responding yet.` → **Submit Update**.
+5. The feed shows the post with its type, status and task badge; the linked task turns **blocked**
+   for execution tracking. The published plan does not change.
+6. Open the bell (**🔔**) in the top bar: **Critical Blocker Reported**, recorded against the
+   project. Clicking marks it read.
+
+> "The interpreter classifies the text — LLM first, deterministic fallback — but it can only flag
+> execution state and notify the PM. It cannot move a date."
+
+---
+
+## Act 10 · Selective rebuild — re-run the scheduler, keep reality (1.5 min)
+
+1. **Changes** tab → the bottom card **PM Rebuild & Milestones Controls**.
+2. **+ New Milestone** → title `Pilot release`, due date after the current plan's end date
+   (`YYYY-MM-DD`). This is the milestone the deferral option in Act 11 needs.
+3. **Full Selective Rebuild** → confirm *"Trigger full selective rebuild?"*
+4. A successor draft is staged. **Decisions** tab → **Latest Rebuild Diff & Impact Summary** →
+   **Refresh Diff**: run id, trigger `manual`, preserved/regenerated task counts, the before/after
+   end date and the changed tasks. Locked, completed and in-progress windows are preserved; the
+   blocked task you just reported restarts from today's working day.
+5. **Plan review** → open the new version → **Review with Agent 4** (or **Automatic checks only**) →
+   **Approve plan**. The dates are published only now.
+
+> "A rebuild is not an auto-heal. It re-runs CPM, pins what reality already fixed, and still asks
+> the PM to approve. If another draft is waiting it refuses with a 409 instead of stacking drafts."
+
+---
+
+## Act 11 · Decision engine — computed options, applied through the gate (2 min)
+
+1. **Decisions** tab → **Scenario / Blocker Summary**:
+   `The API is still down and the deadline is close.` → **Generate Options**.
+2. Four cards: **Absorb Delay in Buffer**, **Reassign Task Load**,
+   **Defer Non-Critical Tasks to Milestone**, **Fast-Track & Parallelize**. Each shows its computed
+   impact, the affected task count (`· N task(s)`) and **Not available** when the project data does
+   not support it.
+3. Explain the feasibility: Absorb needs slack between the plan's end and the target end date (or
+   remaining float), Defer needs an upcoming milestone with a due date, and the other two are
+   computed from team load and the critical path.
+4. Click **Reassign Task Load** → the form fills the decision title and rationale.
+5. **Save & Apply Rebuild** → *"Decision recorded and selective rebuild applied!"*. The decision
+   appears in **Decision Memory (Past Decisions)** and the rebuild diff refreshes.
+6. **Plan review** → **Review with Agent 4** (or **Automatic checks only**) → **Approve plan** to
+   publish. An infeasible card refuses selection:
+   *"This option isn't feasible with the current project data."*
+
+> "The options are not canned text: feasibility, target member, milestone and affected tasks are
+> read from this project's approved plan, team load and milestones."
+
+---
+
+## Act 12 · Change management (2 min)
+
+0. If Act 11's draft is still open, approve or reject it in Plan review first — accepting another
+   change returns `change_plan_pending` (`409`).
 1. **Work plan** tab → **Change…** on an approved task.
 2. Change the **end date**; write a reason → **Propose with impact analysis**.
 3. **Changes** tab shows the diff, the **deterministic impact** (critical delay, dependent tasks,
@@ -200,7 +264,7 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 
 ---
 
-## Act 10 · PDF report (30 s)
+## Act 13 · PDF report (30 s)
 
 1. Project header → **⬇ Export PDF**.
 2. Open it: status, health, Gantt, tasks table, risks, governance footer.
@@ -209,7 +273,7 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 
 ---
 
-## Act 11 · Arabic + dark mode (30 s)
+## Act 14 · Arabic + dark mode (30 s)
 
 1. Toggle **العربية** → the shell flips to RTL; dates render in the Arabic locale.
 2. Toggle dark mode.
@@ -217,7 +281,7 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 
 ---
 
-## Act 12 · Team leader view (30 s)
+## Act 15 · Team leader view (30 s)
 
 1. Sign out → `leader@nexus.test` / `leader12345`.
 2. Only the assigned project, read-only: no plan review, no gates, no portfolio.
@@ -227,15 +291,22 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 
 ---
 
-## If the panel asks about the greyed tabs
+## If the panel asks what is next
 
-`Updates (next)` and `Decisions (next)` are deliberate placeholders for the next phase: an event
-feed with notifications (and automatic invalidation of stale drafts) and a portfolio-level
-supervisor. They are greyed out on purpose — a button that lies is worse than a button that is
-honest.
+Be straight about the remaining gaps:
 
-> "Every milestone through M11 is shipped end to end, plus M6-B. These two are scoped and visible
-> in the UI — not hidden."
+- **No Agent 5 / portfolio-level supervisor.** Risks and health are computed across projects, but no
+  agent sits above the portfolio and proposes cross-project actions.
+- **No automatic event → rebuild.** A blocker notifies the PM and marks execution state; the PM
+  chooses rebuild or a decision. That is deliberate: autonomous agents never move a published plan.
+- **Polling, not push.** Updates and notifications refresh by polling (no WebSocket/SSE), and
+  notifications are in-app only.
+- **Four fixed option types.** No free-form what-if simulator.
+- **No undo or reopen.** A published plan is corrected with a new change draft, never rewound.
+- **No frontend test suite.** CI syntax-checks the frontend and runs the backend suite.
+
+> "The gate is the product: every agent output, rebuild and decision ends as a draft that a human
+> approves. What is missing is autonomy above the portfolio, not control inside it."
 
 ---
 
@@ -253,15 +324,24 @@ honest.
 | **Accept proposal** returns `change_plan_pending` (409) | another change draft is already waiting | open Plan review and approve/reject that draft first |
 | **Accept proposal** returns `change_inputs_changed` (409) | the task was edited since you proposed | propose the change again from Work plan |
 | **Accept proposal** returns `change_schedule_infeasible` (422) | the requested dates clash with dependencies or the working calendar | move the dates; the proposal stays pending |
+| **Full Selective Rebuild** returns 409 `Approve or reject plan vN in Plan review before rebuilding.` | a draft is already waiting | open Plan review, approve or reject it, then rebuild |
+| **Save & Apply Rebuild** returns 409 | the decision was already applied, or a draft is waiting | refresh Decision Memory; approve/reject the open draft before applying another |
+| A blocker notification never appears | the bell was loaded before the update was submitted | reopen the bell; notifications are polled and in-app only |
+| An update shows the wrong category | the free text was ambiguous | set **Update Type** explicitly — the type you pick is what gets stored |
 | UI shows old behaviour | cached JS/CSS | reload with `Ctrl+F5` (files are cache-busted by version) |
-| Old data in the way | previous demo runs | create a fresh project; or `docker compose exec api python -m app.seed` |
+| Old data in the way | previous demo runs | create a fresh project; or restore the snapshot (below) |
 
 ---
 
 ## Reset for a clean run
 
-```bash
-docker compose down -v          # drops the database volume
-docker compose up -d --build
-docker compose exec api python -m app.seed
+```powershell
+pwsh scripts/restore-demo.ps1 -Yes   # newest dump + alembic upgrade head + pre-flight
 ```
+
+`restore-demo.ps1` stops the api and worker, recreates the database, restores the newest dump,
+runs `alembic upgrade head`, starts the services and re-runs `verify-demo.ps1`. To prove a dump
+without touching the live database: `pwsh scripts/restore-demo.ps1 -TargetDb nexus_restoretest`.
+
+Do **not** use `docker compose down -v` for a reset: it drops the volume and every published plan,
+then you are rebuilding the demo project from scratch on stage.

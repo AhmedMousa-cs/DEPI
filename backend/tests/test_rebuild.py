@@ -3,13 +3,45 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import select
 
-from app.db.models import PlanVersion, Task
+from app.db.models import PlanVersion, ProjectMilestone, Task
 from app.db.session import SessionLocal
 from app.services.rebuild import route_stage_invalidation, execute_selective_rebuild
 from helpers import client, make_project, pm_headers
+from plan_helpers import build_draft_snapshot, seed_plan_data
 from test_portfolio_api import _seed_story_task
 
 TODAY = date.today()
+
+
+def _approve_snapshot(project_id: int, snapshot: dict) -> int:
+    """Insert a published plan version and mirror its dates onto the task rows."""
+    with SessionLocal() as s:
+        pv = PlanVersion(
+            project_id=project_id,
+            version=1,
+            status="approved",
+            snapshot=snapshot,
+            created_by="test",
+            diff_from_prev={"initial": True, "summary": {"changes": 0}, "changes": []},
+        )
+        s.add(pv)
+        for row in snapshot.get("tasks", []):
+            task = s.get(Task, row["id"])
+            task.start = date.fromisoformat(row["start"])
+            task.end = date.fromisoformat(row["end"])
+            task.is_critical = bool(row.get("is_critical"))
+            task.assignee_member_id = row.get("assignee_member_id")
+        s.commit()
+        return pv.version
+
+
+def _published_project(pm, **project_kw):
+    pid = make_project(pm, **project_kw)["id"]
+    data = seed_plan_data(pid)
+    _inputs, snapshot = build_draft_snapshot(pid)
+    _approve_snapshot(pid, snapshot)
+    return pid, data, snapshot
+
 
 
 def test_route_stage_invalidation_matrix():
@@ -101,5 +133,82 @@ def test_milestones_crud_and_task_linking_api():
     res_runs = client.get(f"/projects/{pid}/rebuild-runs", headers=pm)
     assert res_runs.status_code == 200
     assert len(res_runs.json()) >= 1
+
+
+def test_rebuild_actually_reschedules_and_preserves_published_windows():
+    pm = pm_headers()
+    pid, data, snapshot = _published_project(pm)
+    design_id, api_id, ui_id, test_id = data["task_ids"]
+    planned = {row["id"]: row for row in snapshot["tasks"]}
+
+    with SessionLocal() as db:
+        design = db.get(Task, design_id)
+        design.status, design.progress_pct, design.is_locked = "done", 100, True
+
+        api = db.get(Task, api_id)
+        api.status, api.progress_pct = "in_progress", 50
+
+        test = db.get(Task, test_id)
+        test.status = "blocked"
+        db.commit()
+
+        run = execute_selective_rebuild(
+            db, project_id=pid, trigger_type="progress", input_revision="rev-reschedule-1"
+        )
+
+        assert run.status == "completed"
+        assert run.summary_json["schedule_engine"] == "agent3_cpm"
+        assert run.summary_json["changes_count"] >= 1
+        assert run.summary_json["schedule"]["before_end"] == snapshot["schedule"]["project_end"]
+        assert design_id in run.summary_json["preserved_task_ids"]
+        assert api_id in run.summary_json["preserved_task_ids"]
+
+        draft = db.scalars(
+            select(PlanVersion).where(PlanVersion.project_id == pid, PlanVersion.version == 2)
+        ).one()
+        after = {row["id"]: row for row in draft.snapshot["tasks"]}
+
+        # Locked / done / in-flight work keeps its published window.
+        assert after[design_id]["start"] == planned[design_id]["start"]
+        assert after[design_id]["end"] == planned[design_id]["end"]
+        assert after[api_id]["start"] == planned[api_id]["start"]
+        assert after[api_id]["end"] == planned[api_id]["end"]
+
+        # Overdue not-started and blocked work restarts from today's working day.
+        assert date.fromisoformat(after[ui_id]["start"]) >= TODAY
+        assert date.fromisoformat(after[test_id]["start"]) >= TODAY
+        assert after[ui_id]["start"] != planned[ui_id]["start"]
+
+        # The stored diff is a real plan diff, not an empty copy.
+        diff = draft.diff_from_prev
+        assert diff["summary"]["changes"] >= 1
+        assert any(change["scope"] == "task" for change in diff["changes"])
+
+
+def test_rebuild_applies_decision_constraints_for_deferral():
+    pm = pm_headers()
+    pid, data, snapshot = _published_project(pm)
+    design_id, api_id, ui_id, test_id = data["task_ids"]
+    milestone_due = (TODAY + timedelta(days=30)).isoformat()
+
+    with SessionLocal() as db:
+        db.add(ProjectMilestone(project_id=pid, title="Launch", due_date=date.fromisoformat(milestone_due)))
+        db.commit()
+
+        run = execute_selective_rebuild(
+            db,
+            project_id=pid,
+            trigger_type="dependency",
+            input_revision="rev-defer-1",
+            constraints={"defer_task_ids": [ui_id], "defer_until": milestone_due},
+        )
+
+        assert run.status == "completed"
+        assert run.summary_json["deferred_task_ids"] == [ui_id]
+        draft = db.scalars(
+            select(PlanVersion).where(PlanVersion.project_id == pid, PlanVersion.version == 2)
+        ).one()
+        after = {row["id"]: row for row in draft.snapshot["tasks"]}
+        assert date.fromisoformat(after[ui_id]["start"]) >= date.fromisoformat(milestone_due)
 
 

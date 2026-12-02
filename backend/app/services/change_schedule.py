@@ -82,8 +82,12 @@ def schedule_constraints(
     return overrides, fixed_dates
 
 
-def build_schedule_inputs(inputs: PlanInputs, overrides: dict[int, dict], fixed_dates: dict[int, dict]
-                          ) -> tuple[list[TaskInput], list[TeamMemberInput]]:
+def build_schedule_inputs(
+    inputs: PlanInputs,
+    overrides: dict[int, dict],
+    fixed_dates: dict[int, dict],
+    not_before: dict[int, date] | None = None,
+) -> tuple[list[TaskInput], list[TeamMemberInput]]:
     tasks = []
     for row in inputs.tasks:
         task_id = row["id"]
@@ -113,6 +117,7 @@ def build_schedule_inputs(inputs: PlanInputs, overrides: dict[int, dict], fixed_
             assignee_id=override.get("assignee_member_id", row["assignee_member_id"]),
             depends_on=inputs.deps[task_id],
             fixed_start=fixed_start,
+            not_before=(not_before or {}).get(task_id),
         ))
     members = [TeamMemberInput.model_validate(member) for member in inputs.members]
     return tasks, members

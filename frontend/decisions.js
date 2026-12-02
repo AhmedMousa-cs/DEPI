@@ -202,16 +202,25 @@
         });
         currentOptions = resp.options || [];
         optionsContainer.style.display = "block";
-        optionsGrid.innerHTML = currentOptions.map(opt => `
-          <div class="option-card" data-key="${escHtml(opt.key)}" style="background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:10px; cursor:pointer;">
+        optionsGrid.innerHTML = currentOptions.map(opt => {
+          const feasible = opt.feasible !== false;
+          const affected = Array.isArray(opt.affected_task_ids) ? opt.affected_task_ids.length : 0;
+          return `
+          <div class="option-card" data-key="${escHtml(opt.key)}" data-feasible="${feasible ? "true" : "false"}" style="background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:10px; cursor:pointer; ${feasible ? "" : "opacity:.6;"}">
             <strong style="color:var(--ink); font-size:13px; display:block; margin-bottom:4px;">${escHtml(opt.title)}</strong>
             <p style="color:var(--ink-soft); font-size:12px; margin:0 0 6px 0;">${escHtml(opt.impact_summary)}</p>
-            <span style="font-size:11px; color:#38bdf8;">Trigger: ${escHtml(opt.recommended_trigger_type)}</span>
+            <span style="font-size:11px; color:#38bdf8;">Trigger: ${escHtml(opt.recommended_trigger_type)}${affected ? ` &middot; ${affected} task(s)` : ""}</span>
+            ${feasible ? "" : `<span style="display:inline-block; margin-left:8px; font-size:11px; color:#f87171; font-weight:600;">Not available</span>`}
           </div>
-        `).join("");
+        `;
+        }).join("");
 
         optionsGrid.querySelectorAll(".option-card").forEach(el => {
           el.addEventListener("click", () => {
+            if (el.dataset.feasible === "false") {
+              showBanner("This option isn't feasible with the current project data.", false);
+              return;
+            }
             optionsGrid.querySelectorAll(".option-card").forEach(c => c.style.borderColor = "var(--line)");
             el.style.borderColor = "#3b82f6";
             selectedOptionKey = el.dataset.key;

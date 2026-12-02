@@ -1,8 +1,14 @@
 """Tests for project decision memory, structured options, and decision application API."""
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db.models import Decision, PlanVersion, Task
+from app.db.session import SessionLocal
 from app.main import app
+from helpers import make_project
+from plan_helpers import build_draft_snapshot, seed_plan_data
 
 client = TestClient(app)
 
@@ -136,3 +142,94 @@ def test_apply_decision(project_id, pm):
     rebuild_result = res_apply.json()
     # Verify rebuild result structure or success indication
     assert rebuild_result is not None
+
+
+def _published_project(pm):
+    pid = make_project(pm)["id"]
+    data = seed_plan_data(pid)
+    _inputs, snapshot = build_draft_snapshot(pid)
+    with SessionLocal() as s:
+        s.add(
+            PlanVersion(
+                project_id=pid,
+                version=1,
+                status="approved",
+                snapshot=snapshot,
+                created_by="test",
+                diff_from_prev={"initial": True, "summary": {"changes": 0}, "changes": []},
+            )
+        )
+        for row in snapshot["tasks"]:
+            task = s.get(Task, row["id"])
+            task.start = date.fromisoformat(row["start"])
+            task.end = date.fromisoformat(row["end"])
+            task.assignee_member_id = row.get("assignee_member_id")
+        s.commit()
+    return pid, data
+
+
+def test_options_are_computed_from_project_data(pm):
+    pid, data = _published_project(pm)
+    with SessionLocal() as s:
+        s.get(Task, data["task_ids"][0]).status = "blocked"
+        s.commit()
+
+    res = client.post(
+        f"/projects/{pid}/decisions/options",
+        json={"context_type": "blocker", "summary": "First task is blocked"},
+        headers=pm,
+    )
+    assert res.status_code == 200, res.text
+    options = {opt["key"]: opt for opt in res.json()["options"]}
+    assert set(options) == {"absorb_delay", "reassign_load", "defer_to_milestone", "fast_track"}
+
+    for opt in options.values():
+        assert isinstance(opt["feasible"], bool)
+        assert isinstance(opt["affected_task_ids"], list)
+
+    # The blocked task drives the computed impact, not a fixed template.
+    assert data["task_ids"][0] in options["absorb_delay"]["affected_task_ids"]
+    assert "working day" in options["absorb_delay"]["impact_summary"]
+    # No milestone exists: deferral is correctly reported as unavailable.
+    assert options["defer_to_milestone"]["feasible"] is False
+    assert options["defer_to_milestone"]["constraints"] == {}
+    # Fast-track ships the exact task list its rebuild will compress.
+    if options["fast_track"]["feasible"]:
+        assert options["fast_track"]["constraints"]["fast_track_task_ids"]
+        assert options["fast_track"]["constraints"]["compress_days"] == 1
+
+
+def test_apply_reassign_decision_moves_task_and_stages_draft(pm):
+    pid, data = _published_project(pm)
+    task_id = data["task_ids"][0]
+    member_id = data["member_ids"][1]
+
+    res = client.post(
+        f"/projects/{pid}/decisions",
+        json={
+            "title": "Rebalance the first task",
+            "rationale": "Second member has spare capacity.",
+            "chosen_option_key": "reassign_load",
+            "constraints": {"reassign": {str(task_id): member_id}},
+        },
+        headers=pm,
+    )
+    assert res.status_code == 201, res.text
+    decision_id = res.json()["id"]
+
+    res_apply = client.post(
+        f"/projects/{pid}/decisions/{decision_id}/apply",
+        json={"input_revision": "rev-reassign-1"},
+        headers=pm,
+    )
+    assert res_apply.status_code == 201, res_apply.text
+    assert res_apply.json()["summary_json"]["reassigned_task_ids"] == [task_id]
+    assert res_apply.json()["summary_json"]["draft_version"] == 2
+
+    with SessionLocal() as s:
+        assert s.get(Task, task_id).assignee_member_id == member_id
+        assert s.get(Decision, decision_id).status == "applied"
+        draft = s.query(PlanVersion).filter_by(project_id=pid, version=2).one()
+        assert {row["id"]: row for row in draft.snapshot["tasks"]}[task_id][
+            "assignee_member_id"
+        ] == member_id

@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import copy
 import logging
-from datetime import datetime, timezone
+from datetime import date
+from math import ceil
 from typing import Any
 
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import PlanVersion, Project, RebuildRun, Task
-from app.services.plan_versions import current_draft, diff_snapshots, load_plan_inputs
+from app.agents.agent3_schedule import run_agent3
+from app.db.models import PlanVersion, RebuildRun, Task
+from app.schemas.scheduling import EGYPT_CALENDAR
+from app.services.change_schedule import build_schedule_inputs, effective_schedule_start, schedule_constraints
+from app.services.plan_versions import (
+    build_snapshot,
+    create_draft_version,
+    current_draft,
+    diff_snapshots,
+    load_plan_inputs,
+)
+from app.tools.scheduling_errors import SchedulingError
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +73,169 @@ def check_idempotency_and_stale(
     return existing
 
 
+def _estimated_duration_days(task: Task) -> int:
+    hours = task.estimate_hours or 0
+    return max(1, ceil(hours / 8)) if hours else 1
+
+
+def _is_preserved(task: Task) -> bool:
+    """A published window that a rebuild must not move: locked, finished, or in flight."""
+    if task.is_locked or task.status == "done" or task.progress_pct >= 100:
+        return True
+    return task.progress_pct > 0 and task.status != "blocked"
+
+
+def _planned_tasks(baseline: dict) -> dict[int, dict]:
+    return {
+        int(row["id"]): row
+        for row in baseline.get("tasks", [])
+        if row.get("start") and row.get("end")
+    }
+
+
+def _int_ids(raw) -> list[int]:
+    """Constraints may arrive from JSON, so tolerate strings and skip junk values."""
+    ids: list[int] = []
+    for value in raw or []:
+        try:
+            ids.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _reschedule_snapshot(
+    db: Session,
+    project_id: int,
+    inputs,
+    baseline: dict,
+    tasks: list[Task],
+    constraints: dict,
+) -> tuple[dict, dict[str, Any]]:
+    """Re-run the deterministic Agent 3 scheduler and return a new snapshot.
+
+    Published windows of locked / completed / in-flight tasks stay pinned, delayed
+    not-started work restarts from today, and decision constraints are enforced.
+    """
+    planned = _planned_tasks(baseline)
+    by_id = {task.id: task for task in tasks}
+    task_ids = {row["id"] for row in inputs.tasks}
+
+    try:
+        overrides, fixed_dates = schedule_constraints(db, project_id, baseline, task_ids)
+    except SchedulingError as exc:
+        raise RebuildError(str(exc)) from exc
+
+    preserved_ids = sorted(
+        tid
+        for tid in task_ids
+        if tid in planned and tid in by_id and _is_preserved(by_id[tid])
+    )
+    for tid in preserved_ids:
+        fixed_dates[tid] = {
+            "task_id": tid,
+            "start": planned[tid]["start"],
+            "end": planned[tid]["end"],
+        }
+        # The published window fixes the duration; an older what-if duration no longer applies.
+        overrides.pop(tid, None)
+
+    project_start = effective_schedule_start(inputs, baseline)
+    today = date.today()
+    floor = max(today, project_start)
+
+    not_before: dict[int, date] = {}
+    for tid in sorted(task_ids):
+        task = by_id.get(tid)
+        if task is None or tid in fixed_dates:
+            continue
+        overdue = (
+            task.progress_pct == 0
+            and task.status != "done"
+            and task.start is not None
+            and task.start < today
+        )
+        if task.status == "blocked" or overdue:
+            not_before[tid] = floor
+
+    reassigned: list[int] = []
+    reassign_map = constraints.get("reassign")
+    for raw_task_id, raw_member_id in (reassign_map.items() if isinstance(reassign_map, dict) else ()):
+        try:
+            tid, member_id = int(raw_task_id), int(raw_member_id)
+        except (TypeError, ValueError):
+            raise RebuildError("Decision constraints contain an invalid reassignment") from None
+        if tid not in task_ids:
+            continue
+        entry = overrides.setdefault(tid, {"task_id": tid})
+        entry["task_id"] = tid
+        entry["assignee_member_id"] = member_id
+        reassigned.append(tid)
+
+    deferred: list[int] = []
+    if constraints.get("defer_until"):
+        try:
+            defer_until = date.fromisoformat(str(constraints["defer_until"]))
+        except ValueError:
+            raise RebuildError("Decision constraints contain an invalid defer date") from None
+        for tid in _int_ids(constraints.get("defer_task_ids")):
+            if tid not in task_ids or tid in fixed_dates:
+                continue
+            current = not_before.get(tid)
+            not_before[tid] = max(defer_until, current) if current else defer_until
+            deferred.append(tid)
+
+    fast_tracked: list[int] = []
+    try:
+        compress_days = int(constraints.get("compress_days") or 0)
+    except (TypeError, ValueError):
+        compress_days = 0
+    if compress_days > 0:
+        for tid in _int_ids(constraints.get("fast_track_task_ids")):
+            if tid not in task_ids or tid in fixed_dates:
+                continue
+            current = overrides.get(tid, {}).get("duration_days")
+            if current is None:
+                row = planned.get(tid)
+                if row and row.get("duration_days") is not None:
+                    current = row["duration_days"]
+                elif tid in by_id:
+                    current = _estimated_duration_days(by_id[tid])
+            if current is None:
+                continue
+            new_duration = max(1, current - compress_days)
+            if new_duration < current:
+                entry = overrides.setdefault(tid, {"task_id": tid})
+                entry["task_id"] = tid
+                entry["duration_days"] = new_duration
+                fast_tracked.append(tid)
+
+    try:
+        schedule_tasks, members = build_schedule_inputs(inputs, overrides, fixed_dates, not_before)
+        output = run_agent3(schedule_tasks, members, project_start, calendar=EGYPT_CALENDAR)
+    except SchedulingError as exc:
+        raise RebuildError(f"Unable to rebuild the schedule: {exc}") from exc
+    except ValueError as exc:  # pydantic / validation errors still mean "can't schedule this"
+        raise RebuildError(f"Unable to rebuild the schedule: {exc}") from exc
+
+    snapshot = build_snapshot(
+        inputs=inputs,
+        output=output,
+        overrides=[overrides[key] for key in sorted(overrides)],
+    )
+    snapshot["fixed_dates"] = [fixed_dates[key] for key in sorted(fixed_dates)]
+
+    info: dict[str, Any] = {
+        "engine": "agent3_cpm",
+        "project_start": project_start.isoformat(),
+        "preserved_task_ids": preserved_ids,
+        "deferred_task_ids": sorted(set(deferred)),
+        "fast_tracked_task_ids": sorted(set(fast_tracked)),
+        "reassigned_task_ids": sorted(set(reassigned)),
+    }
+    return snapshot, info
+
+
 def execute_selective_rebuild(
     db: Session,
     project_id: int,
@@ -69,14 +244,17 @@ def execute_selective_rebuild(
     decision_id: int | None = None,
     risk_only: bool = False,
     created_by: str = "agent_rebuild",
+    constraints: dict | None = None,
 ) -> RebuildRun:
     """Selective rebuild executor.
 
     1. Checks idempotency & stale-job protection.
     2. Collects current execution facts (completed tasks, blockers, delays, progress_pct).
-    3. Preserves is_locked tasks (PM-locked tasks are strictly preserved).
-    4. Supports risk_only=True (reusing published dates without recalculating schedule).
-    5. Emits successor Draft Version + Diff routed to Plan Review while keeping published plan untouched.
+    3. Re-runs the deterministic Agent 3 scheduler unless ``risk_only`` or the selected
+       decision absorbs the delay; locked / completed / in-flight windows stay published.
+    4. Applies decision constraints (reassign, defer, fast-track, locks).
+    5. Emits a successor draft version + real diff routed to Plan Review while keeping
+       the published plan untouched.
     """
     existing = check_idempotency_and_stale(db, project_id, input_revision, decision_id)
     if existing is not None:
@@ -96,8 +274,9 @@ def execute_selective_rebuild(
         )
 
     earliest_stage = route_stage_invalidation(trigger_type)
+    constraints = constraints or {}
 
-    tasks = db.scalars(select(Task).where(Task.project_id == project_id)).all()
+    tasks = list(db.scalars(select(Task).where(Task.project_id == project_id)))
     completed_tasks = [t for t in tasks if t.status == "done" or t.progress_pct >= 100]
     blocked_tasks = [t for t in tasks if t.status == "blocked"]
     avg_progress = sum(t.progress_pct for t in tasks) / len(tasks) if tasks else 0.0
@@ -116,31 +295,43 @@ def execute_selective_rebuild(
             .order_by(PlanVersion.version.desc())
         ).first()
 
-    max_v = db.scalar(
-        select(func.max(PlanVersion.version)).where(PlanVersion.project_id == project_id)
-    )
-    next_version_num = (max_v + 1) if max_v is not None else 1
     base_snapshot = published_version.snapshot if published_version else {}
 
-    new_snapshot = dict(base_snapshot)
-    if "schedule" not in new_snapshot:
-        new_snapshot["schedule"] = {}
-    if risk_only:
-        logger.info("Risk-only rebuild executed for project %s: reusing published schedule dates.", project_id)
+    inputs = load_plan_inputs(db, project_id)
+    if inputs.dangling:
+        raise RebuildError(
+            f"Approved tasks depend on tasks that are not approved: {inputs.dangling[:5]}"
+        )
 
-    diff = diff_snapshots(base_snapshot if published_version else None, new_snapshot)
+    absorb = bool(constraints.get("use_buffer") or constraints.get("absorb_delay"))
+    if risk_only or absorb or not inputs.tasks:
+        new_snapshot = copy.deepcopy(base_snapshot) if base_snapshot else {"schedule": {}}
+        schedule_info: dict[str, Any] = {
+            "engine": "risk_only" if risk_only else ("baseline" if not inputs.tasks else "absorb"),
+            "preserved_task_ids": sorted(t.id for t in tasks if _is_preserved(t)),
+            "deferred_task_ids": [],
+            "fast_tracked_task_ids": [],
+            "reassigned_task_ids": [],
+        }
+        if risk_only:
+            logger.info("Risk-only rebuild executed for project %s: reusing published schedule dates.", project_id)
+    else:
+        new_snapshot, schedule_info = _reschedule_snapshot(
+            db, project_id, inputs, base_snapshot, tasks, constraints
+        )
 
-    draft_version = PlanVersion(
-        project_id=project_id,
-        version=next_version_num,
-        status="draft",
-        snapshot=new_snapshot,
-        base_version=published_version.version if published_version else None,
-        diff_from_prev=diff,
-        created_by=created_by,
+    diff = diff_snapshots(base_snapshot or None, new_snapshot)
+
+    draft_version = create_draft_version(
+        db, project_id=project_id, snapshot=new_snapshot, created_by=created_by
     )
-    db.add(draft_version)
+    # The rebuild diff is always measured against the published plan, not a rejected draft.
+    if published_version is not None:
+        draft_version.base_version = published_version.version
+    draft_version.diff_from_prev = diff
 
+    before_end = (base_snapshot.get("schedule") or {}).get("project_end")
+    after_end = (new_snapshot.get("schedule") or {}).get("project_end")
     summary_json = {
         "trigger_type": trigger_type,
         "earliest_stage": earliest_stage,
@@ -150,7 +341,17 @@ def execute_selective_rebuild(
         "blocked_count": len(blocked_tasks),
         "locked_count": locked_tasks_count,
         "avg_progress_pct": avg_progress,
-        "draft_version": next_version_num,
+        "draft_version": draft_version.version,
+        "schedule_engine": schedule_info.get("engine"),
+        "schedule": {
+            "before_end": before_end,
+            "after_end": after_end,
+        },
+        "changes_count": (diff.get("summary") or {}).get("changes", 0),
+        "preserved_task_ids": schedule_info.get("preserved_task_ids", []),
+        "deferred_task_ids": schedule_info.get("deferred_task_ids", []),
+        "fast_tracked_task_ids": schedule_info.get("fast_tracked_task_ids", []),
+        "reassigned_task_ids": schedule_info.get("reassigned_task_ids", []),
     }
 
     rebuild_run = RebuildRun(
@@ -190,11 +391,15 @@ def get_rebuild_diff_summary(
     if not rebuild_run:
         return None
 
-    tasks = db.scalars(select(Task).where(Task.project_id == project_id)).all()
-    preserved_task_count = sum(1 for t in tasks if getattr(t, "is_locked", False))
-    regenerated_task_count = len(tasks) - preserved_task_count
+    summary = rebuild_run.summary_json or {}
+    tasks = list(db.scalars(select(Task).where(Task.project_id == project_id)))
+    if "preserved_task_ids" in summary:
+        preserved_task_count = len(summary["preserved_task_ids"])
+    else:
+        preserved_task_count = sum(1 for t in tasks if getattr(t, "is_locked", False))
+    regenerated_task_count = max(0, len(tasks) - preserved_task_count)
 
-    draft_version_num = rebuild_run.summary_json.get("draft_version") if rebuild_run.summary_json else None
+    draft_version_num = summary.get("draft_version")
     draft_pv = None
     if draft_version_num is not None:
         draft_pv = db.scalars(
@@ -249,4 +454,3 @@ def get_rebuild_diff_summary(
         "impacted_milestones": impacted_milestones,
         "created_at": rebuild_run.created_at,
     }
-

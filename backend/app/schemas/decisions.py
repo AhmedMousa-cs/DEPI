@@ -22,6 +22,8 @@ class DecisionOptionItem(BaseModel):
     impact_summary: str
     recommended_trigger_type: str
     constraints: dict[str, Any] | None = None
+    feasible: bool = True
+    affected_task_ids: list[int] = Field(default_factory=list)
 
 
 class DecisionOptionsResponse(BaseModel):

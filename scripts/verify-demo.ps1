@@ -4,10 +4,11 @@
 
 .DESCRIPTION
     Checks the stack (api, alembic head, worker, frontend), the PM login, the demo
-    project's plan-review state, its target end date and milestone, the computed
-    decision options, the PDF export, the portfolio risk summary and today's LLM
-    token spend. Prints one PASS/FAIL line per check and exits 1 if anything
-    fails, so it can gate the demo.
+    project's plan-review state, its target end date and milestone, whether the
+    draft was built from the current project dates, the computed decision options,
+    the PDF export, the portfolio risk summary and today's LLM token spend. Prints
+    one PASS/FAIL line per check and exits 1 if anything fails, so it can gate the
+    demo.
 
     Every check is a GET except the login and the read-only decision-options
     computation. Approving or rejecting a plan is the demo itself - this script
@@ -202,6 +203,17 @@ try {
     Write-Check ([bool]$project.end_date) "target end date" $end
 } catch {
     Write-Check $false "target end date" $_.Exception.Message
+}
+
+try {
+    if (-not $detail) { throw "no draft detail" }
+    $snapProject = $detail.snapshot.project
+    $sameDates = ([string]$snapProject.start_date -eq [string]$project.start_date) -and
+                 ([string]$snapProject.end_date -eq [string]$project.end_date)
+    Write-Check $sameDates "draft dates match project" ("draft {0}..{1} vs project {2}..{3}" -f
+        $snapProject.start_date, $snapProject.end_date, $project.start_date, $project.end_date)
+} catch {
+    Write-Check $false "draft dates match project" $_.Exception.Message
 }
 
 try {

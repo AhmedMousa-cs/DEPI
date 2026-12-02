@@ -4,12 +4,14 @@
 
 .DESCRIPTION
     Checks the stack (api, alembic head, worker, frontend), the PM login, the demo
-    project's plan-review state, the PDF export, the portfolio risk summary and
-    today's LLM token spend. Prints one PASS/FAIL line per check and exits 1 if
-    anything fails, so it can gate the demo.
+    project's plan-review state, its target end date and milestone, the computed
+    decision options, the PDF export, the portfolio risk summary and today's LLM
+    token spend. Prints one PASS/FAIL line per check and exits 1 if anything
+    fails, so it can gate the demo.
 
-    Every check is a GET except the login. Approving or rejecting a plan is the
-    demo itself - this script never touches it.
+    Every check is a GET except the login and the read-only decision-options
+    computation. Approving or rejecting a plan is the demo itself - this script
+    never writes a draft, decision or event.
 
 .PARAMETER ProjectId
     The project whose plan-review state is checked. Default 17.
@@ -190,6 +192,35 @@ try {
     Write-Check ($open -eq 0) "open jobs" $open
 } catch {
     Write-Check $false "open jobs" $_.Exception.Message
+}
+
+Write-Host ""
+Write-Host "Project $ProjectId - demo controls"
+try {
+    $project = Get-Json "$ApiBase/projects/$ProjectId" $H
+    $end = if ($project.end_date) { $project.end_date } else { "not set" }
+    Write-Check ([bool]$project.end_date) "target end date" $end
+} catch {
+    Write-Check $false "target end date" $_.Exception.Message
+}
+
+try {
+    $milestones = @(Get-Json "$ApiBase/projects/$ProjectId/milestones" $H)
+    $withDue = @($milestones | Where-Object { $_.due_date }).Count
+    Write-Check ($withDue -gt 0) "milestones with a due date" ("{0} of {1}" -f $withDue, $milestones.Count)
+} catch {
+    Write-Check $false "milestones with a due date" $_.Exception.Message
+}
+
+try {
+    $optionsBody = @{ context_type = "general"; summary = "pre-flight" } | ConvertTo-Json
+    $optionsRes = Invoke-RestMethod -Method Post -Uri "$ApiBase/projects/$ProjectId/decisions/options" `
+        -Headers $H -ContentType "application/json" -Body $optionsBody -TimeoutSec 60
+    $options = @($optionsRes.options)
+    $feasible = @($options | Where-Object { $_.feasible }).Count
+    Write-Check (($options.Count -eq 4) -and ($feasible -ge 3)) "decision options" ("{0} options, {1} feasible" -f $options.Count, $feasible)
+} catch {
+    Write-Check $false "decision options" $_.Exception.Message
 }
 
 Write-Host ""

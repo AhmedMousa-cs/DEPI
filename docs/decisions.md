@@ -235,6 +235,10 @@ The Schedule tab presents Agent 3's preview alongside the live Gantt. The legacy
 
 Accepting a change to an approved plan creates a linked draft version and schedule preview. Plan Review publishes the edited task fields and recalculated schedule in one transaction. The previous plan stays live during review and after rejection. Historical change requests keep their recorded outcomes. Accepted exact date windows carry forward as scheduling constraints.
 
+### ADR-027: Execution updates, rebuilds and decisions stay behind the Plan Review gate
+
+Execution updates are interpreted and stored (category, severity, confidence, suggested action), but the interpreter only flags execution state and notifies the PM; it never writes a task date. A selective rebuild re-runs the deterministic Agent 3 scheduler with published windows pinned for locked/completed/in-flight work and blocked/overdue not-started work restarted from today, then emits exactly one successor draft with a real diff. Decision options are computed from the approved plan, live tasks, team load and milestones; applying one turns it into rebuild constraints and is recorded as `applied` only after the draft exists. Rebuilds and decision applications return `409` while another draft is open, and both publish only through Plan Review. Consequence: the PM gets a closed execution -> decision loop without a second approval path; there is no automatic event -> rebuild and no undo, so a correction is always a new change draft.
+
 ## Decision Log
 
 | Date | Decision | Reason |
@@ -257,3 +261,4 @@ Accepting a change to an approved plan creates a linked draft version and schedu
 | 2026-11-22 | Agent 4 professional edition: deterministic review brief, confidence/recommendation/open questions, risk-consistent verdict floor (ADR-022) | PM asked for a more professional Agent 4; every number is now computed by code and a review cannot contradict its own risk register |
 | 2026-11-24 | Plan review never shows a stale job; `app.js` cache-busted per load (ADR-023) | A stopped poll left "Working..." forever after a restart and a cached script hid UI fixes; the screen now follows the server |
 | 2026-11-24 | Agent 4 confidence capped by evidence + verdict-consistent recommendation + Plan health endpoint/card + "Automatic checks only" (ADR-024) | A review must not sound certain about missing data; the PM can see the numbers behind a verdict for free and a rate-limited demo still saves a real review |
+| 2026-12-02 | Execution updates, selective rebuild and computed decision options all publish through Plan Review (ADR-027) | Execution drift must feed the PM's decision without giving an agent a write path; one gate and one draft at a time keeps before/after auditable |

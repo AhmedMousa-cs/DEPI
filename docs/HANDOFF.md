@@ -1,23 +1,26 @@
 # NEXUS: Handoff
 
 ## State
-M0-M3 code is on branch fix/m0-m3-closure. A milestone is DONE only with evidence recorded below.
-M4 (Agent 1) and M5 (Agent 2: stories & tasks) are on branch feature/m5-agent2-stories-tasks.
-M5.1 (Agent 2 professional edition) is on branch feature/agent2-v2-professional (stacked on M5).
-M6.1 (Agent 3 platform integration) is on branch feature/m6-agent3-integration (stacked on M5.1).
-M4.1 (Agent 1 smart review: modules/priorities/questions/bulk/gaps) is on branch feature/agent1-smart-review (stacked on M6.1).
-M7 (PM command center: portfolio/resources/risks + assistant chat) is on branch feature/m7-pm-command-center (stacked on feature/agent1-smart-review).
-M8 (frontend polish: dark mode + Arabic/RTL + portfolio charts) is on branch feature/m8-polish (stacked on M7).
-M9 (delivery tracking + Gantt) is on branch feature/m9-gantt-delivery (stacked on feature/m8-polish).
-M10 (PDF export) is on branch feature/m10-pdf-export (stacked on feature/m9-gantt-delivery).
-M11 (change management) is on branch feature/m11-change-management (stacked on feature/m10-pdf-export); merged to main via PR #53 together with #52 (M9+M10).
-M6-B (plan approval gate + Agent 4: plan_versions/risks, LangGraph review, PM-only gate) was merged to main via PR #47 (teammate Mahmoud) on top of M6.1 as a hybrid Agent 3 job; the PM Plan review screen, Golden Project C and the Agent 4 eval evidence follow on branch feature/m6-plan-review-ui.
+All milestone work through M11 and M6-B is merged to `main`, together with the M12 loop (execution
+updates, selective rebuild, decision engine). `main` carries PR #73 (`420a78b`) and PR #74
+(`ede49b3`); the pre-flight/docs follow-up is in the same PR as this entry. A milestone is DONE only
+with evidence recorded below.
+
+- **Schema:** `d4e5f6a7b8c9`, one Alembic head. Never leave a second head.
+- **Demo project 17 "Mousa yal3b":** v1/v2 `superseded`, v3 `draft` + Agent 4 review
+  (`needs_attention` / `approve_with_changes` / `medium`), gate `waiting_for_pm`, 12 approved tasks
+  / **0 dated**, 0 changes, 3 draft risks, target end date `2026-12-17`, milestone `Pilot release`
+  due `2026-12-10`. The approval is the live demo moment.
+- **Demo snapshot:** `backups/nexus-2026-12-02-pre-demo.dump` - the newest dump, so
+  `restore-demo.ps1` picks it by default.
+- **Verification:** backend **659 passed**; `verify-demo.ps1` **READY - 21/21**; `api`, `worker`
+  and `db` are healthy.
 
 ## Delivery polish (2026-11-25)
 - [x] **README rewritten for a reader who has never seen the repo**: why, the 9-stage flow with its PM gates, an ASCII architecture diagram, the code-enforced design rules (validated tools, deterministic facts, evidence-capped confidence, verdict consistency, server-side budgets, injection guard, audit log), quick start with demo accounts, test commands, repo layout, docs index, and an honest "known limitations / next phase" list
 - [x] **CI added** (`.github/workflows/ci.yml`) - three jobs on every push and PR: `backend` (PostgreSQL 16 + pgvector service, single-Alembic-head guard, `python -m pytest -q`), `evals` (deterministic golden A/B/C + scheduling + Agent 4 tool-correctness, no API key), `frontend` (`node --check` on `app.js`/`auth.js`). The backend job reproduces `make test` semantics via `TEST_DATABASE_URL` on `localhost:5432/nexus_test`, which is the documented conftest priority
 - [x] **Demo script rewritten** from the M2/M3 stub to the full M2 → M6-B flow (12 acts, ~12 min) with the exact UI labels, the "Automatic checks only" rate-limit fallback, a pre-flight checklist, a failure→fix table, the `inputs_changed` gotcha, and a reset recipe
-- [x] **Disabled tabs renumbered** `Updates (M7)` / `Decisions (M8)` → `Updates (next)` / `Decisions (next)` (they clashed with the completed M7 command center and M8 polish milestones), and they now go through `t()` so the labels and the tooltip ("Planned for the next phase") are translated in Arabic instead of staying English
+- [x] **Disabled tabs renumbered** `Updates (M7)` / `Decisions (M8)` → `Updates (next)` / `Decisions (next)` (they clashed with the completed M7 command center and M8 polish milestones), and they now go through `t()` so the labels and the tooltip ("Planned for the next phase") are translated in Arabic instead of staying English. *(Superseded by M12: both tabs are live.)*
 - [x] **CI contract fixed and verified**: the first runs exposed a stale eval expectation, not a product bug - `save_plan_review` has returned a `notes` list since ADR-024, so the exact-match outputs in `evals/tests/test_agent4_tool_correctness.py` now include `notes: []` for the sample and clean snapshots. `deepeval` is pinned to `>=4.3,<5` (4.x is the tested API; `<4` crashes at import against current `sentry-sdk`). The evals step now writes `FAILED`/`ERROR` names into the check annotation, so a red run is readable without the logs. Verified on GitHub Actions: run `45722965533` (commit `ccc8360`) - backend (607 tests), deterministic evals (55) and the frontend syntax gate all pass; the README carries the CI badge
 
 - [x] **ADR-025 alignment (PR 1A)**: the legacy Schedule decision endpoint now returns `410 Gone`, so Schedule is preview-only and Plan review is the single decision point. The README stage table, the gate section and the limitations list were updated (the "two approval paths" debt is gone), and the demo script documents the `inputs_changed` / `warnings_changed` (409) recovery instead of an approve button that no longer exists
@@ -28,10 +31,47 @@ M6-B (plan approval gate + Agent 4: plan_versions/risks, LangGraph review, PM-on
 - [x] **Post-merge state of project 17**: v1/v2 `superseded`, v3 `draft` + Agent 4 review (`needs_attention` / `approve_with_changes` / `medium`), 3 risks, 0 warnings, gate `waiting_for_pm`, 12 tasks approved with **0 dates**, 0 change requests, 0 open jobs, PDF 31.9 KB
 - [x] **`scripts/backup-demo.ps1`** dumps the live database with `pg_dump -Fc` into `backups/` (gitignored), records a sha256 plus a manifest of the demo state (Alembic head, plan versions, dated tasks, changes, draft risks, gate checkpoints, open jobs) and prunes old dumps. First snapshot: 0.18 MB, 210 TOC entries
 - [x] **`scripts/restore-demo.ps1`** replaces a database from a dump: stops api+worker (live only), terminates connections, recreates the database, `pg_restore`, `alembic upgrade head` in a one-off container, restarts the services, waits for `/health`, then runs the pre-flight. `-TargetDb <name>` restores into a scratch database without touching the live services
-- [x] **`scripts/verify-demo.ps1`** is a read-only 18-check pre-flight (health, frontend, single Alembic head, worker, PM login, latest draft, gate state, warnings, risks, review source, tasks, approved tasks, task dates, change requests, open jobs, portfolio chips adding up, PDF magic bytes, today's token spend) and exits 1 on any failure. Run against project 17: **READY - 18/18**
-- [x] **The restore path is proven, not assumed**: a scratch restore into `nexus_restoretest` and then a real restore of `nexus` both came back with `f2a7c9d4e6b8`, `v1:superseded, v2:superseded, v3:draft`, 12 tasks / 0 dated, 0 changes, 6 LangGraph checkpoint rows for `project:17:plan:*` - so the gate still answers `waiting_for_pm` through the API after a restore, and the pre-flight passed 18/18 again
+- [x] **`scripts/verify-demo.ps1`** is a read-only 18-check pre-flight (health, frontend, single Alembic head, worker, PM login, latest draft, gate state, warnings, risks, review source, tasks, approved tasks, task dates, change requests, open jobs, portfolio chips adding up, PDF magic bytes, today's token spend) and exits 1 on any failure. Run against project 17: **READY - 18/18**. *(Extended to 21 checks in M12.)*
+- [x] **The restore path is proven, not assumed**: a scratch restore into `nexus_restoretest` and then a real restore of `nexus` both came back with `f2a7c9d4e6b8`, `v1:superseded, v2:superseded, v3:draft`, 12 tasks / 0 dated, 0 changes, 6 LangGraph checkpoint rows for `project:17:plan:*` - so the gate still answers `waiting_for_pm` through the API after a restore, and the pre-flight passed 18/18 again (then; the current script has 21 checks).
 - [x] **Bug in the restore script, found by testing it**: it ran `alembic upgrade head` with `docker compose exec api` while the api was stopped, so the first live restore failed after the database had been recreated. It now uses `docker compose run --rm --no-deps api alembic upgrade head`. This is exactly why the script was rehearsed before the demo week
 - [x] **Session length for the demo**: `.env` sets `JWT_EXPIRE_MINUTES=480` (documented in `.env.example`, default 60) so a long rehearsal or the demo day does not expire mid-session; `.gitignore` ignores `backups/`
+
+## M12 evidence (execution updates, selective rebuild, decisions) - 2026-12-02
+- [x] **Execution updates are real, not a placeholder.** `POST /projects/{id}/events` interprets
+  progress/blocker/completion text (LLM with a deterministic fallback), stores category, severity,
+  confidence and suggested action on the event, marks a blocked task's execution status, and writes
+  a PM notification for blockers. `GET .../events` feeds the Updates tab; the API can convert an
+  event into a change request. The published plan is untouched.
+- [x] **Selective rebuild re-runs Agent 3 instead of copying the snapshot.** Locked, completed and
+  in-flight windows stay pinned; blocked or overdue not-started work restarts from today
+  (`not_before`); decision constraints (`reassign`, `defer_task_ids`/`defer_until`,
+  `fast_track_task_ids`/`compress_days`, lock ids) are enforced. The successor draft carries a real
+  `diff_from_prev`, and the run summary records the before/after end, preserved/deferred/
+  fast-tracked/reassigned ids and the change count.
+- [x] **Decision options are computed from the project.** Approved plan, live tasks, team load and
+  milestones drive `feasible`, `affected_task_ids` and the exact constraints; the Decisions tab
+  shows both and refuses infeasible cards. `apply` reassigns tasks (explicit `flush`), triggers the
+  rebuild, and marks the decision `applied` only after the draft exists.
+- [x] **Both paths keep the single gate.** A rebuild or an applied decision emits exactly one
+  successor draft and refuses (`409`) while another draft is open; approving or rejecting it is the
+  normal Plan review flow (ADR-027).
+- [x] Tests: **659 passed** in the container (4 new: real reschedule/preserve, deferral
+  constraints, data-driven options, reassign-on-apply). CI green on PR #73.
+- [x] PR #73 merged -> `main` = `420a78b`; live smoke on project 17 rendered 4 computed options
+  (12 affected tasks, 3 critical-path tasks, reassign target from real team load).
+- [x] **Demo 17 prepared for the decision acts:** target end date `2026-12-17`, milestone
+  `Pilot release` due `2026-12-10`. Pre-approval feasibility: reassign 12 tasks, defer 10
+  non-critical tasks, fast-track 3 critical-path tasks; absorb stays `Not available` until v3 is
+  approved (then plan end `2026-11-30` vs deadline `2026-12-17` gives ~13 working days of buffer).
+  Frozen in `backups/nexus-2026-12-02-pre-demo.dump` (sha256 `9AF82EA71D4B61F7C364C92870B43F14F455A840F58051EBE1226733E70EC42A`,
+  alembic `d4e5f6a7b8c9`); it is the newest dump, so `restore-demo.ps1` picks it by default.
+- [x] **Docs caught up:** PR #74 merged (`ede49b3`) - README capability table, gate rules, layout,
+  ADR range and honest limitations; demo script Acts 9-11, renumbering, the new 409 rows and a
+  restore-based reset.
+- [x] **Pre-flight covers the new acts:** `verify-demo.ps1` now also checks the target end date, a
+  milestone with a due date, and that `POST /decisions/options` returns 4 options with at least 3
+  feasible. The options call is read-only (no draft, decision or event is written).
+  `READY - 21/21`.
 
 ## PR 1B hardening + Agent 4 reliability (2026-11-29)
 - [x] **PR #63 merged** (`4f4f5b2`, teammate `yousseffmamdouhx`; 27 files, +918/-192) and the stack rebuilt: `/health` ok, `alembic current` = `f2a7c9d4e6b8 (head)`, worker started clean. Post-merge check on project 17: v3 draft + Agent 4 review, gate `waiting_for_pm`, 0 warnings, 0/12 task dates, 0 changes, **Approve plan** enabled; Schedule shows "Agent 3 schedule preview v3 Draft"; PDF downloads

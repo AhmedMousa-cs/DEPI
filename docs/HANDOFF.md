@@ -3,7 +3,7 @@
 ## State
 All milestone work through M11 and M6-B is merged to `main`, together with the M12 loop (execution
 updates, selective rebuild, decision engine). `main` carries PR #73 (`420a78b`), PR #74
-(`ede49b3`) and PR #75 (`e2b3be2`); this docs/pre-flight follow-up is the next entry. A milestone is
+(`ede49b3`), PR #75 (`e2b3be2`) and PR #76 (`e88f3f2`, the v4 freshness follow-up). A milestone is
 DONE only with evidence recorded below.
 
 - **Schema:** `d4e5f6a7b8c9`, one Alembic head. Never leave a second head.

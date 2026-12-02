@@ -2,18 +2,19 @@
 
 ## State
 All milestone work through M11 and M6-B is merged to `main`, together with the M12 loop (execution
-updates, selective rebuild, decision engine). `main` carries PR #73 (`420a78b`) and PR #74
-(`ede49b3`); the pre-flight/docs follow-up is in the same PR as this entry. A milestone is DONE only
-with evidence recorded below.
+updates, selective rebuild, decision engine). `main` carries PR #73 (`420a78b`), PR #74
+(`ede49b3`) and PR #75 (`e2b3be2`); this docs/pre-flight follow-up is the next entry. A milestone is
+DONE only with evidence recorded below.
 
 - **Schema:** `d4e5f6a7b8c9`, one Alembic head. Never leave a second head.
-- **Demo project 17 "Mousa yal3b":** v1/v2 `superseded`, v3 `draft` + Agent 4 review
+- **Demo project 17 "Mousa yal3b":** v1-v3 `superseded`, **v4 `draft`** + Agent 4 review
   (`needs_attention` / `approve_with_changes` / `medium`), gate `waiting_for_pm`, 12 approved tasks
-  / **0 dated**, 0 changes, 3 draft risks, target end date `2026-12-17`, milestone `Pilot release`
-  due `2026-12-10`. The approval is the live demo moment.
-- **Demo snapshot:** `backups/nexus-2026-12-02-pre-demo.dump` - the newest dump, so
+  / **0 dated**, 0 changes, 4 draft risks, 0 warnings, target end date `2026-12-17`, milestone
+  `Pilot release` due `2026-12-10`. The approval is the live demo moment.
+- **Demo snapshot:** `backups/nexus-2026-12-02-pre-demo-v4.dump` (sha256
+  `3C6B6103BC4922C2415545864581797A3F6242B48AD047D04270B6AAEE95777F`) - the newest dump, so
   `restore-demo.ps1` picks it by default.
-- **Verification:** backend **659 passed**; `verify-demo.ps1` **READY - 21/21**; `api`, `worker`
+- **Verification:** backend **659 passed**; `verify-demo.ps1` **READY - 22/22**; `api`, `worker`
   and `db` are healthy.
 
 ## Delivery polish (2026-11-25)
@@ -31,8 +32,8 @@ with evidence recorded below.
 - [x] **Post-merge state of project 17**: v1/v2 `superseded`, v3 `draft` + Agent 4 review (`needs_attention` / `approve_with_changes` / `medium`), 3 risks, 0 warnings, gate `waiting_for_pm`, 12 tasks approved with **0 dates**, 0 change requests, 0 open jobs, PDF 31.9 KB
 - [x] **`scripts/backup-demo.ps1`** dumps the live database with `pg_dump -Fc` into `backups/` (gitignored), records a sha256 plus a manifest of the demo state (Alembic head, plan versions, dated tasks, changes, draft risks, gate checkpoints, open jobs) and prunes old dumps. First snapshot: 0.18 MB, 210 TOC entries
 - [x] **`scripts/restore-demo.ps1`** replaces a database from a dump: stops api+worker (live only), terminates connections, recreates the database, `pg_restore`, `alembic upgrade head` in a one-off container, restarts the services, waits for `/health`, then runs the pre-flight. `-TargetDb <name>` restores into a scratch database without touching the live services
-- [x] **`scripts/verify-demo.ps1`** is a read-only 18-check pre-flight (health, frontend, single Alembic head, worker, PM login, latest draft, gate state, warnings, risks, review source, tasks, approved tasks, task dates, change requests, open jobs, portfolio chips adding up, PDF magic bytes, today's token spend) and exits 1 on any failure. Run against project 17: **READY - 18/18**. *(Extended to 21 checks in M12.)*
-- [x] **The restore path is proven, not assumed**: a scratch restore into `nexus_restoretest` and then a real restore of `nexus` both came back with `f2a7c9d4e6b8`, `v1:superseded, v2:superseded, v3:draft`, 12 tasks / 0 dated, 0 changes, 6 LangGraph checkpoint rows for `project:17:plan:*` - so the gate still answers `waiting_for_pm` through the API after a restore, and the pre-flight passed 18/18 again (then; the current script has 21 checks).
+- [x] **`scripts/verify-demo.ps1`** is a read-only 22-check pre-flight (health, frontend, single Alembic head, worker, PM login, latest draft, gate state, warnings, risks, review source, tasks, approved tasks, task dates, change requests, open jobs, target end date, draft dates matching the project, milestone with a due date, computed decision options, portfolio chips adding up, PDF magic bytes, today's token spend) and exits 1 on any failure. Run against project 17: **READY - 22/22**. *(Extended from 18 checks in M12.)*
+- [x] **The restore path is proven, not assumed**: a scratch restore into `nexus_restoretest` and then a real restore of `nexus` both came back with `f2a7c9d4e6b8`, `v1:superseded, v2:superseded, v3:draft`, 12 tasks / 0 dated, 0 changes, 6 LangGraph checkpoint rows for `project:17:plan:*` - so the gate still answers `waiting_for_pm` through the API after a restore, and the pre-flight passed 18/18 again (then; the current script has 22 checks).
 - [x] **Bug in the restore script, found by testing it**: it ran `alembic upgrade head` with `docker compose exec api` while the api was stopped, so the first live restore failed after the database had been recreated. It now uses `docker compose run --rm --no-deps api alembic upgrade head`. This is exactly why the script was rehearsed before the demo week
 - [x] **Session length for the demo**: `.env` sets `JWT_EXPIRE_MINUTES=480` (documented in `.env.example`, default 60) so a long rehearsal or the demo day does not expire mid-session; `.gitignore` ignores `backups/`
 
@@ -60,18 +61,31 @@ with evidence recorded below.
 - [x] PR #73 merged -> `main` = `420a78b`; live smoke on project 17 rendered 4 computed options
   (12 affected tasks, 3 critical-path tasks, reassign target from real team load).
 - [x] **Demo 17 prepared for the decision acts:** target end date `2026-12-17`, milestone
-  `Pilot release` due `2026-12-10`. Pre-approval feasibility: reassign 12 tasks, defer 10
-  non-critical tasks, fast-track 3 critical-path tasks; absorb stays `Not available` until v3 is
-  approved (then plan end `2026-11-30` vs deadline `2026-12-17` gives ~13 working days of buffer).
-  Frozen in `backups/nexus-2026-12-02-pre-demo.dump` (sha256 `9AF82EA71D4B61F7C364C92870B43F14F455A840F58051EBE1226733E70EC42A`,
+  `Pilot release` due `2026-12-10`. Reassign 12 tasks, defer 10 non-critical tasks, fast-track 3
+  critical-path tasks; absorb stays `Not available` until v4 is approved (then plan end
+  `2026-12-06` vs deadline `2026-12-17` gives ~9 working days of buffer).
+  Frozen in `backups/nexus-2026-12-02-pre-demo-v4.dump` (sha256
+  `3C6B6103BC4922C2415545864581797A3F6242B48AD047D04270B6AAEE95777F`,
   alembic `d4e5f6a7b8c9`); it is the newest dump, so `restore-demo.ps1` picks it by default.
+  The earlier `nexus-2026-12-02-pre-demo.dump` (v3) is kept as a fallback.
 - [x] **Docs caught up:** PR #74 merged (`ede49b3`) - README capability table, gate rules, layout,
   ADR range and honest limitations; demo script Acts 9-11, renumbering, the new 409 rows and a
   restore-based reset.
-- [x] **Pre-flight covers the new acts:** `verify-demo.ps1` now also checks the target end date, a
-  milestone with a due date, and that `POST /decisions/options` returns 4 options with at least 3
-  feasible. The options call is read-only (no draft, decision or event is written).
-  `READY - 21/21`.
+- [x] **Pre-flight covers the new acts:** `verify-demo.ps1` now also checks the target end date, that
+  the latest draft's snapshot dates match the live project, a milestone with a due date, and that
+  `POST /decisions/options` returns 4 options with at least 3 feasible. The options call is read-only
+  (no draft, decision or event is written). `READY - 22/22`.
+- [x] **Rehearsal on a scratch copy caught a real demo blocker.** Approving v3 returned `409
+  inputs_changed`: `end_date=2026-12-17` was added to project 17 after v3 was generated, and the
+  approval gate compares the draft snapshot with the current inputs. Agent 3 was re-run on the live
+  demo project -> **v4** + Agent 4 review (4 risks, 0 warnings, plan `2026-12-02 -> 2026-12-06`),
+  gate `waiting_for_pm`, 12 tasks / 0 dated. A new dump was frozen (`pre-demo-v4`) and the pre-flight
+  now fails on this class of drift (`draft dates match project`).
+- [x] **Full rehearsal of Acts 9-11 on `nexus_rehearsal`** (restored from the demo dump, temp
+  api/worker on port 8000): blocker update -> event/notification/task `blocked`; milestone +
+  full rebuild -> real `diff_from_prev`; 4 feasible options -> reassign apply -> second diff; approve
+  v4 and the rebuilt v6 through the rules review. Scratch DB and temp containers removed; live
+  api/worker restarted healthy.
 
 ## PR 1B hardening + Agent 4 reliability (2026-11-29)
 - [x] **PR #63 merged** (`4f4f5b2`, teammate `yousseffmamdouhx`; 27 files, +918/-192) and the stack rebuilt: `/health` ok, `alembic current` = `f2a7c9d4e6b8 (head)`, worker started clean. Post-merge check on project 17: v3 draft + Agent 4 review, gate `waiting_for_pm`, 0 warnings, 0/12 task dates, 0 changes, **Approve plan** enabled; Schedule shows "Agent 3 schedule preview v3 Draft"; PDF downloads

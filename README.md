@@ -34,9 +34,12 @@ NEXUS splits the job:
 | 4 | **Schedule** | Agent 3 | CPM dates, critical path, resource conflicts, a versioned plan snapshot | Preview only — the decision happens in Plan review |
 | 5 | **Plan review** | Agent 4 | Verdict, risks, findings, confidence, recommendation | PM approves or rejects — the only decision point |
 | 6 | **Delivery** | — | Gantt + per-task progress (`todo → in progress → done`) | PM records execution |
-| 7 | **Changes** | — | Field-level diff, deterministic impact, a staged draft plan | PM accepts a proposal → approves the draft in Plan review |
-| 8 | **Portfolio** | — | Cross-project health, resources, risks, assistant chat | PM only |
-| 9 | **Report** | — | PDF status report with Gantt, risks and Arabic shaping | PM only |
+| 7 | **Execution updates** | Event interpreter | Progress, blocker and completion posts with category and severity, a project feed, and PM notifications | PM chooses the follow-up; the plan changes only through the gate |
+| 8 | **Rebuild** | Agent 3 | Selective re-schedule: locked/published/in-flight windows pinned, blocked or overdue work restarted from today, a successor draft with a real diff | PM approves the draft in Plan review |
+| 9 | **Decisions** | — | Four computed trade-off options (absorb, reassign, defer to a milestone, fast-track) with feasibility, impact and affected tasks; applying one enforces its constraints in a rebuild | PM saves & applies → approves the draft |
+| 10 | **Changes** | — | Field-level diff, deterministic impact, a staged draft plan | PM accepts a proposal → approves the draft in Plan review |
+| 11 | **Portfolio** | — | Cross-project health, resources, risks, assistant chat | PM only |
+| 12 | **Report** | — | PDF status report with Gantt, risks and Arabic shaping | PM only |
 
 Everything is available in **English and Arabic (RTL)**, with a **dark mode**.
 
@@ -54,8 +57,9 @@ Everything is available in **English and Arabic (RTL)**, with a **dark mode**.
 │  FastAPI (api)           │◄──────►│  PostgreSQL 16 + pgvector │
 │  routers: auth, projects │        │  SQLAlchemy 2 · Alembic   │
 │  sources, scope, plan,   │        │  (single migration head)  │
-│  schedule, plan, changes │        └───────────────────────────┘
-│  portfolio, reports      │
+│  schedule, changes,      │        └───────────────────────────┘
+│  events, rebuild,        │
+│  decisions, portfolio    │
 └────────────┬─────────────┘
              │ enqueue job
 ┌────────────▼─────────────┐
@@ -88,6 +92,10 @@ Everything is available in **English and Arabic (RTL)**, with a **dark mode**.
 - **Budgets are enforced server-side** (`LLM_MAX_TOKENS_PER_JOB`, `LLM_DAILY_BUDGET_USD`).
 - **Uploaded documents are treated as untrusted input** (`services/injection_guard.py`).
 - **Every decision writes an audit row** (`audit_log`): who, what, before/after.
+- **One gate for every change**: Agent 3 re-runs, selective rebuilds and applied decisions all emit a
+  draft; only Plan review publishes. A rebuild refuses (`409`) while another draft is open.
+- **A decision is applied only after its draft exists**: the decision row moves to `applied` after
+  the successor version is staged, so a failed rebuild cannot claim success.
 
 ---
 
@@ -149,6 +157,12 @@ draft ──review──► draft + review ──open gate──► waiting_for_
   (the published plan stays live). Approving that draft publishes the edited fields, the recalculated
   dates and the risks in one transaction; rejecting it keeps the current plan. One change draft can
   be open at a time.
+- A **selective rebuild** (Changes → *PM Rebuild & Milestones Controls*) re-runs Agent 3 with the
+  published windows pinned for locked, completed and in-flight work, restarts blocked or overdue
+  not-started work from today, and stages its successor draft. It returns `409` if a draft is
+  already waiting, so rebuilds never stack.
+- A **decision** (Decisions tab) stages the same kind of draft; the decision is recorded as
+  `applied` only once that draft exists. Reviewing and approving it is the same gate.
 - A requested start or end date is an **exact working-day constraint** and stays pinned in later
   Agent 3 runs until the PM changes it again.
 - Approving writes the snapshot dates to the tasks and moves the project to `active`.
@@ -198,19 +212,23 @@ CI (`.github/workflows/ci.yml`) runs the backend suite, the deterministic evals 
 backend/
   app/
     api/            FastAPI routers (auth, projects, sources, scope, planning,
-                    scheduling, plan, changes, portfolio, reports, jobs, users)
+                    scheduling, plan, changes, events, rebuild, decisions,
+                    portfolio, reports, jobs, users)
     agents/         Agent 1–4 + prompts (versioned .md files) + deterministic checks
     services/       jobs queue, plan versions/gate, plan health & rules, delivery,
-                    portfolio, changes, PDF reports, injection guard
+                    portfolio, changes, rebuild, decisions, event interpreter,
+                    PDF reports, injection guard
     tools/          validated LLM tools (compute_dates, capacity, conflicts, save_*)
     db/             SQLAlchemy models + session
     schemas/        Pydantic contracts
-  alembic/versions/ 12 migrations, single head
-  tests/            48 pytest modules
+  alembic/versions/ 17 migrations, single head
+  tests/            54 pytest modules
 frontend/
   index.html        cache-busted app.js / styles.css
   app.js            single-file SPA: views, actions, polling, i18n (EN/AR)
   auth.js           login + token handling
+  updates.js        execution updates feed and notifications
+  decisions.js      decision options, memory and rebuild diff
   styles.css        light/dark themes, RTL-aware layout
 evals/
   golden/           Project A/B/C fixtures + expected metrics
@@ -226,9 +244,9 @@ demo_data/          brief, transcript and team CSV for the demo project
 | File | Contents |
 |---|---|
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Milestone-by-milestone evidence log (the source of truth) |
-| [`docs/decisions.md`](docs/decisions.md) | Architecture Decision Records (ADR-001 → ADR-024) |
+| [`docs/decisions.md`](docs/decisions.md) | Architecture Decision Records (ADR-001 → ADR-026) |
 | [`docs/plan-approval.md`](docs/plan-approval.md) | How the approval gate and Agent 4 work |
-| [`docs/demo-script.md`](docs/demo-script.md) | End-to-end demo script, M2 → M6-B |
+| [`docs/demo-script.md`](docs/demo-script.md) | End-to-end demo script: pipeline, gate, updates, rebuild, decisions |
 | [`docs/project-a-brief.md`](docs/project-a-brief.md) | Demo brief used by the script |
 
 ---
@@ -237,14 +255,20 @@ demo_data/          brief, transcript and team CSV for the demo project
 
 Honest list, so nobody is surprised in a demo:
 
-- **`Updates (next)` and `Decisions (next)` tabs are disabled placeholders.** The next blueprint
-  phase (event feed with notifications, automatic invalidation of stale drafts, and a
-  portfolio-level supervisor) is not built yet.
-- **Progress updates use polling**, not push (no WebSocket/SSE).
+- **There is no Agent 5 / portfolio-level supervisor.** Risks and health are computed across
+  projects, but no agent sits above the portfolio and proposes cross-project actions.
+- **Rebuilds are PM-triggered.** An execution update or a stale draft does not invalidate or
+  rebuild a plan automatically; the PM decides. Applying a decision is the one action that triggers
+  its own rebuild.
+- **Progress updates and notifications use polling**, not push (no WebSocket/SSE), and
+  notifications are **in-app only** (no email or chat integration).
+- **Four fixed option types** (absorb, reassign, defer, fast-track); there is no free-form
+  what-if simulator.
+- **No undo or reopen.** A published plan is corrected with a new change draft, never rewound.
 - **The live Agent 4 eval needs a paid LLM tier** (~40k tokens per review). The
   *Automatic checks only* button runs the same deterministic checks with no model call, so a
   demo never depends on the rate limit.
-- **No frontend test suite**; CI only syntax-checks `app.js` / `auth.js`.
+- **No frontend test suite**; CI only syntax-checks the frontend JavaScript.
 
 ---
 

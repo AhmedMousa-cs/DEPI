@@ -5,7 +5,6 @@ from uuid import uuid4
 from sqlalchemy import select
 
 import app.services.job_handlers  # noqa: F401
-from app.audit import write_audit
 from app.db.models import Job, PlanVersion, Project, Requirement, StaleMarker, Task, UserStory
 from app.db.session import SessionLocal
 from app.orchestrator.checkpoints import postgres_checkpointer
@@ -15,11 +14,9 @@ from app.orchestrator import unified_graph
 from app.services.jobs import (
     JobContext,
     process_one,
-    record_job_resume,
-    requeue_waiting_job,
     utcnow,
 )
-from helpers import make_project, pm_headers
+from helpers import client, make_project, pm_headers
 
 
 def _job(project_id: int, run_id: str, thread_id: str) -> int:
@@ -38,13 +35,6 @@ def _job(project_id: int, run_id: str, thread_id: str) -> int:
 def _job_row(job_id: int) -> Job:
     with SessionLocal() as db:
         return db.get(Job, job_id)
-
-
-def _resume(job_id: int, payload: dict) -> None:
-    with SessionLocal() as db:
-        assert record_job_resume(db, job_id, payload)
-        assert requeue_waiting_job(db, job_id)
-        db.commit()
 
 
 def test_unified_graph_parks_and_resumes_through_both_gates(monkeypatch):
@@ -100,46 +90,45 @@ def test_unified_graph_parks_and_resumes_through_both_gates(monkeypatch):
     assert process_one()
     job = _job_row(job_id)
     assert job.status == "waiting_for_pm" and job.current_stage == "scope_gate"
-    with SessionLocal() as db:
-        req = db.scalar(select(Requirement).where(Requirement.project_id == project_id))
-        project = db.get(Project, project_id)
-        req.status = "approved"
-        project.status = "planning"
-        write_audit(db, "test:pm", "orchestrator.scope_approved", "project", project_id,
-                    after={"run_id": run_id})
-        db.commit()
-    _resume(job_id, {"gate_id": f"{run_id}:1:scope", "decision": "approved"})
+    pm = pm_headers()
+    req = client.get(f"/projects/{project_id}/requirements", headers=pm).json()[0]
+    assert client.post(f"/projects/{project_id}/requirements/{req['id']}/decision",
+                       json={"decision": "approved"}, headers=pm).status_code == 200
+    scope = client.post(f"/projects/{project_id}/scope/approve", json={}, headers=pm)
+    assert scope.status_code == 200, scope.text
+    assert _job_row(job_id).status == "queued"
 
     assert process_one()
     job = _job_row(job_id)
     assert job.status == "waiting_for_pm" and job.current_stage == "planning_review"
-    with SessionLocal() as db:
-        story = db.scalar(select(UserStory).where(UserStory.project_id == project_id))
-        task = db.scalar(select(Task).where(Task.project_id == project_id))
-        story.review_status = task.review_status = "approved"
-        story.locked_by_pm = task.locked_by_pm = True
-        db.commit()
-    _resume(job_id, {"gate_id": f"{run_id}:1:planning_review", "decision": "approved"})
+    story = client.get(f"/projects/{project_id}/stories", headers=pm).json()[0]
+    task = client.get(f"/projects/{project_id}/tasks", headers=pm).json()[0]
+    assert client.post(f"/projects/{project_id}/stories/{story['id']}/decision",
+                       json={"decision": "approved"}, headers=pm).status_code == 200
+    assert _job_row(job_id).status == "waiting_for_pm"
+    assert client.post(f"/projects/{project_id}/tasks/{task['id']}/decision",
+                       json={"decision": "approved"}, headers=pm).status_code == 200
+    assert _job_row(job_id).status == "queued"
 
     assert process_one()
     job = _job_row(job_id)
     assert job.status == "waiting_for_pm" and job.current_stage == "plan_gate"
     with SessionLocal() as db:
         pv = db.scalar(select(PlanVersion).where(PlanVersion.project_id == project_id))
-        project = db.get(Project, project_id)
-        pv.status = "approved"
-        project.status = "active"
-        db.commit()
-    _resume(job_id, {"gate_id": f"{run_id}:1:plan", "decision": "approved"})
+        version = pv.version
+    rejected = client.post(f"/projects/{project_id}/plan/versions/{version}/reject",
+                          json={"comment": "not ready"}, headers=pm)
+    assert rejected.status_code == 200, rejected.text
+    assert _job_row(job_id).status == "queued"
 
     assert process_one()
     job = _job_row(job_id)
-    assert job.status == "done" and job.result_ref == "approved"
+    assert job.status == "done" and job.result_ref == "plan_rejected"
     assert job.resume_payload is None
     with SessionLocal() as db:
         project = db.get(Project, project_id)
-        assert project.status == "active"
-        assert db.scalar(select(PlanVersion.status).where(PlanVersion.project_id == project_id)) == "approved"
+        assert project.status == "planning"
+        assert db.scalar(select(PlanVersion.status).where(PlanVersion.project_id == project_id)) == "rejected"
         assert db.scalar(select(StaleMarker.id).where(StaleMarker.project_id == project_id)) is None
 
     # A fresh graph instance sees the same completed persisted thread and only execution identifiers.

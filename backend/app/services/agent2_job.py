@@ -17,7 +17,7 @@ from app.services.planning import get_approved_requirements, save_draft_plan
 
 log = logging.getLogger("nexus.agent2_job")
 
-PLANNABLE_STATUSES = ("planning", "plan_review")
+PLANNABLE_STATUSES = ("planning", "plan_review", "active")
 
 
 def _load(job_id: int) -> tuple[int, str, list[dict], PlanningContext]:

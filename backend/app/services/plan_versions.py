@@ -373,6 +373,15 @@ def ensure_can_replace_draft(db: Session, project_id: int) -> PlanVersion | None
     return draft
 
 
+def get_version_by_origin_key(db: Session, project_id: int, origin_key: str) -> PlanVersion | None:
+    return db.scalar(
+        select(PlanVersion).where(
+            PlanVersion.project_id == project_id,
+            PlanVersion.origin_key == origin_key,
+        )
+    )
+
+
 def create_draft_version(
     db: Session, *, project_id: int, snapshot: dict, created_by: str, run_id: int | None = None,
     origin_key: str | None = None,
@@ -393,6 +402,8 @@ def create_draft_version(
             return existing
     prev = latest_version(db, project_id)
     old_draft = ensure_can_replace_draft(db, project_id)
+    if origin_key is not None and old_draft is not None:
+        raise PlanVersionError(f"draft_pending: plan version {old_draft.version} belongs to another run")
     if old_draft is not None:
         old_draft.status = "superseded"
         db.execute(

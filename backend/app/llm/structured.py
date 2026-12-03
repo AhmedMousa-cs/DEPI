@@ -1,11 +1,16 @@
 import json
 import logging
 from typing import Type, TypeVar
+
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
 from app.llm.contracts import ChatModel, LLMUsage, StructuredResult
-from app.llm.errors import LLMConfigurationError, LLMProviderError, StructuredValidationError
+from app.llm.errors import (
+    LLMConfigurationError,
+    LLMProviderError,
+    StructuredValidationError,
+)
 
 log = logging.getLogger("nexus.llm")
 T = TypeVar("T", bound=BaseModel)
@@ -28,6 +33,8 @@ def structured_call(
     total_cost = 0.0
     last_raw = ""
     last_model = ""
+    last_finish_reason = None
+    last_refusal = None
 
     for attempt in range(1, max_attempts + 1):
         try:
@@ -40,25 +47,31 @@ def structured_call(
             raise
         except Exception as exc:
             log.error("Provider invocation error on attempt %d: %s", attempt, exc)
-            raise LLMProviderError(f"Provider invocation failed: {exc}") from exc
+            raise LLMProviderError(
+                f"Provider invocation failed: {exc}"
+            ) from exc
 
-        last_raw = res.content
+        last_raw = res.content or ""
         last_model = res.model
+        last_finish_reason = getattr(res, "finish_reason", None)
+        last_refusal = getattr(res, "refusal", None)
+
         total_in += res.usage.input_tokens
         total_out += res.usage.output_tokens
         total_cost += res.usage.estimated_cost_usd
 
         try:
-            clean_content = res.content.strip()
+            clean_content = last_raw.strip()
+
             if clean_content.startswith("```json"):
                 clean_content = clean_content[7:]
-            if clean_content.startswith("```"):
+            elif clean_content.startswith("```"):
                 clean_content = clean_content[3:]
+
             if clean_content.endswith("```"):
                 clean_content = clean_content[:-3]
-            clean_content = clean_content.strip()
 
-            data = json.loads(clean_content)
+            data = json.loads(clean_content.strip())
             parsed_val = schema.model_validate(data)
 
             return StructuredResult(
@@ -72,29 +85,59 @@ def structured_call(
                 ),
                 model=last_model,
                 attempts=attempt,
+                finish_reason=last_finish_reason,
+                refusal=last_refusal,
             )
+
         except (json.JSONDecodeError, ValidationError) as val_err:
             log.warning(
-                "Structured validation error on attempt %d/%d for %s: %s",
+                "Structured validation error on attempt %d/%d for %s. "
+                "finish_reason=%s refusal_present=%s error=%s",
                 attempt,
                 max_attempts,
                 schema.__name__,
+                last_finish_reason,
+                bool(last_refusal),
                 val_err,
             )
-            if attempt == max_attempts:
-                raise StructuredValidationError(
-                    f"Failed to generate valid {schema.__name__} after {max_attempts} attempts. Last error: {val_err}"
-                ) from val_err
 
-            curr_messages.append({"role": "assistant", "content": res.content})
+            if attempt == max_attempts:
+                diagnostic = (
+                    f"finish_reason={last_finish_reason!r}; "
+                    f"refusal={last_refusal!r}; "
+                    f"validation_error={val_err}"
+                )
+                error = StructuredValidationError(
+                    f"Failed to generate valid {schema.__name__} "
+                    f"after {max_attempts} attempts. {diagnostic}"
+                )
+                error.finish_reason = last_finish_reason
+                error.refusal = last_refusal
+                error.raw_text = last_raw
+                error.usage = LLMUsage(
+                    input_tokens=total_in,
+                    output_tokens=total_out,
+                    total_tokens=total_in + total_out,
+                    estimated_cost_usd=round(total_cost, 6),
+                )
+                raise error from val_err
+
+            curr_messages.append(
+                {"role": "assistant", "content": last_raw}
+            )
             curr_messages.append(
                 {
                     "role": "user",
                     "content": (
-                        f"Your previous output failed validation with error:\n{val_err}\n"
-                        f"Please fix the error and respond strictly conforming to the {schema.__name__} schema."
+                        f"Your previous output failed validation with error:\n"
+                        f"{val_err}\n"
+                        f"Provider finish_reason: {last_finish_reason}\n"
+                        "Please fix the error and respond strictly conforming "
+                        f"to the {schema.__name__} schema."
                     ),
                 }
             )
 
-    raise StructuredValidationError(f"Failed to parse {schema.__name__} response.")
+    raise StructuredValidationError(
+        f"Failed to parse {schema.__name__} response."
+    )

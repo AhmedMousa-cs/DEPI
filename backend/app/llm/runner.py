@@ -42,12 +42,23 @@ def estimate_input_tokens(messages: list[dict]) -> int:
 def run_structured(*, project_id: int | None, job_id: int | None, agent: str, prompt_version: str, messages: list[dict],
                    schema: type[BaseModel], user_role: str = "system", max_attempts: int | None = None,
                    model_factory: Callable[[], Any] = get_llm_model, call: Callable[..., Any] = structured_call,
-                   tracer: Tracer | None = None) -> StructuredRun:
+                   tracer: Tracer | None = None,
+                   reserve_input_tokens: int | None = None,
+                   reserve_output_tokens: int | None = None) -> StructuredRun:
     limit = max_attempts or settings.llm_max_attempts
     model_name = settings.model_llm
     est_in = estimate_input_tokens(messages)
-    reserve_tokens = limit * (est_in + settings.llm_max_output_tokens)
-    reserve_cost, priced = compute_cost_usd(model_name, limit * est_in, limit * settings.llm_max_output_tokens)
+
+    reserved_input = est_in * limit if reserve_input_tokens is None else reserve_input_tokens
+    reserved_output = settings.llm_max_output_tokens * limit if reserve_output_tokens is None else reserve_output_tokens
+
+    if (not isinstance(reserved_input, int) or isinstance(reserved_input, bool)
+            or not isinstance(reserved_output, int) or isinstance(reserved_output, bool)
+            or reserved_input < 0 or reserved_output < 0):
+        raise ValueError("Reservation token estimates must be non-negative integers.")
+
+    reserve_tokens = reserved_input + reserved_output
+    reserve_cost, priced = compute_cost_usd(model_name, reserved_input, reserved_output)
     if not priced and settings.llm_require_pricing:
         raise PricingNotConfigured(f"no pricing configured for {model_name}")
     input_hash = hashlib.sha256(json.dumps(messages, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
@@ -72,9 +83,38 @@ def run_structured(*, project_id: int | None, job_id: int | None, agent: str, pr
             latency = int((time.monotonic() - started) * 1000)
             code = getattr(exc, "code", None)
             code = code if isinstance(code, str) and code else "llm_error"
-            message = redact(f"{type(exc).__name__}: {exc}")
+            finish_reason = getattr(exc, "finish_reason", None)
+            refusal = getattr(exc, "refusal", None)
+
+            diagnostic = (
+                f"finish_reason={finish_reason!r}; "
+                f"refusal_present={bool(refusal)}"
+            )
+            message = redact(
+                f"{type(exc).__name__}: {exc}; {diagnostic}"
+            )
+            try:
+                failed_usage = extract_usage(exc)
+            except UsageUnavailable:
+                failed_usage = TokenUsage(0, 0)
+
+            failed_cost, _ = compute_cost_usd(
+                model_name,
+                failed_usage.input_tokens,
+                failed_usage.output_tokens,
+            )
+
             gen.finish(error=message)
-            agent_runs.fail_run(run_id, error_code=code, error=message, latency_ms=latency, trace_id=gen.trace_id)
+            agent_runs.fail_run(
+                run_id,
+                error_code=code,
+                error=message,
+                latency_ms=latency,
+                trace_id=gen.trace_id,
+                input_tokens=failed_usage.input_tokens,
+                output_tokens=failed_usage.output_tokens,
+                cost=failed_cost,
+            )
             raise
         latency = int((time.monotonic() - started) * 1000)
         cost, priced = compute_cost_usd(model_name, usage.input_tokens, usage.output_tokens)

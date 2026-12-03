@@ -147,3 +147,60 @@ def test_schema_rejects_extra_fields():
     )
 
     assert res.attempts == 2
+
+
+
+class MetadataFakeModel:
+    def __init__(self, responses):
+        self.responses = list(responses)
+
+    def invoke(self, *, messages, response_schema=None, max_tokens=2000):
+        content, finish_reason, refusal = self.responses.pop(0)
+        return ModelResponse(
+            content=content,
+            usage=LLMUsage(
+                input_tokens=10,
+                output_tokens=5,
+                total_tokens=15,
+                estimated_cost_usd=0.0,
+            ),
+            model="metadata-fake",
+            finish_reason=finish_reason,
+            refusal=refusal,
+        )
+
+
+def test_structured_call_preserves_finish_reason_and_refusal():
+    model = MetadataFakeModel([
+        ('{"title": "Valid", "confidence": 0.9}', "stop", None)
+    ])
+
+    result = structured_call(
+        model=model,
+        messages=[{"role": "user", "content": "extract"}],
+        schema=DemoExtraction,
+    )
+
+    assert result.finish_reason == "stop"
+    assert result.refusal is None
+
+
+def test_structured_validation_error_preserves_last_response_metadata():
+    invalid = '{"title": "Spec", "confidence": 99}'
+    model = MetadataFakeModel([
+        (invalid, "length", None),
+        (invalid, "stop", "policy refusal"),
+    ])
+
+    with pytest.raises(StructuredValidationError) as excinfo:
+        structured_call(
+            model=model,
+            messages=[{"role": "user", "content": "extract"}],
+            schema=DemoExtraction,
+            max_attempts=2,
+        )
+
+    assert excinfo.value.finish_reason == "stop"
+    assert excinfo.value.refusal == "policy refusal"
+    assert excinfo.value.raw_text == invalid
+    assert excinfo.value.usage.total_tokens == 30

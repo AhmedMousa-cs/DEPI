@@ -74,6 +74,7 @@ class AnthropicProvider:
                     estimated_cost_usd=cost,
                 ),
                 model=self.model,
+                finish_reason=getattr(response, "stop_reason", None),
             )
         except Exception as exc:
             raise LLMProviderError(f"Anthropic API error: {exc}") from exc

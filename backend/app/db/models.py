@@ -471,6 +471,7 @@ class PlanVersion(Base):
     snapshot: Mapped[dict] = mapped_column(JSON)
     base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     diff_from_prev: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    origin_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
     created_by: Mapped[str] = mapped_column(String(60))
     run_id: Mapped[int | None] = mapped_column(
         ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
@@ -483,6 +484,7 @@ class PlanVersion(Base):
 
     __table_args__ = (
         UniqueConstraint("project_id", "version", name="uq_plan_versions_project_version"),
+        UniqueConstraint("project_id", "origin_key", name="uq_plan_versions_project_origin_key"),
         # at most one open draft per project
         Index(
             "uq_plan_versions_one_draft",
@@ -629,6 +631,34 @@ class RebuildRun(Base):
     summary_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class StaleMarker(Base):
+    """A persisted invalidation awaiting coverage by an approved orchestration run."""
+
+    __tablename__ = "stale_markers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    stage: Mapped[str] = mapped_column(String(30), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by_run: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "ix_stale_markers_open_project_stage",
+            "project_id",
+            "stage",
+            "id",
+            postgresql_where=text("resolved_at IS NULL"),
+        ),
     )
 
 

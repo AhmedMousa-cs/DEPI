@@ -53,6 +53,37 @@ def test_database_refuses_two_open_drafts():
             s.commit()
 
 
+def test_origin_key_adopts_existing_version_after_retry():
+    pid, _ = setup_project()
+    _, snapshot = build_draft_snapshot(pid)
+    with SessionLocal() as s:
+        first = pvs.create_draft_version(
+            s, project_id=pid, snapshot=snapshot, created_by="orchestrator", origin_key="orch:test:1:scheduling"
+        )
+        s.commit()
+        first_id = first.id
+
+    with SessionLocal() as s:
+        retried = pvs.create_draft_version(
+            s, project_id=pid, snapshot={"different": "retry payload"}, created_by="orchestrator",
+            origin_key="orch:test:1:scheduling",
+        )
+        assert retried.id == first_id
+        assert retried.snapshot == snapshot
+        assert len(pvs.list_versions(s, pid)) == 1
+
+
+def test_origin_key_rejects_empty_or_oversized_values():
+    pid, _ = setup_project()
+    _, snapshot = build_draft_snapshot(pid)
+    for origin_key in (" ", "x" * 161):
+        with SessionLocal() as s:
+            with pytest.raises(pvs.PlanVersionError, match="origin_key"):
+                pvs.create_draft_version(
+                    s, project_id=pid, snapshot=snapshot, created_by="orchestrator", origin_key=origin_key
+                )
+
+
 def test_new_versions_never_start_as_approved():
     pid, _ = setup_project()
     new_draft(pid)

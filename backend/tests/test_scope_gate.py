@@ -178,6 +178,20 @@ def test_approve_completes_the_graph_and_moves_the_project_to_planning():
     assert client.post(scope(pid, "approve"), json={}, headers=pm).status_code == 409
 
 
+def test_second_approve_reports_scope_already_approved_without_duplicate_audit():
+    pm = pm_headers()
+    pid = make_project(pm)["id"]
+    a, b = seed(pid, 2)
+    client.post(scope(pid, "open"), headers=pm)
+    decide(pm, pid, a, "approved")
+    decide(pm, pid, b, "rejected", "duplicate")
+    assert client.post(scope(pid, "approve"), json={}, headers=pm).status_code == 200
+    second = client.post(scope(pid, "approve"), json={}, headers=pm)
+    assert second.status_code == 409
+    assert second.json()["detail"]["code"] == "scope_already_approved"
+    assert len(audit_rows("scope.approved")) == 1
+
+
 def test_gate_can_be_reopened_after_approval():
     pm = pm_headers()
     pid = make_project(pm)["id"]

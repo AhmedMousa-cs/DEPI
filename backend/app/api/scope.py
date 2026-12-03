@@ -68,6 +68,11 @@ def approve_scope(project_id: int, body: ApproveBody, db: Session = Depends(get_
         try:
             gate = ScopeGate(saver).approve(project_id, user.id, body.comment)
         except GateNotWaiting as exc:
+            gate = ScopeGate(saver).status(project_id)
+            result = gate.get("result") or {}
+            if gate["state"] == "completed" and result.get("outcome") == "approved" and result.get("written"):
+                raise HTTPException(409, {"code": "scope_already_approved",
+                                          "message": "The scope is already approved."})
             raise HTTPException(409, str(exc))
     if not (gate.get("result") or {}).get("written"):
         raise HTTPException(409, "The scope was not approved (requirements changed meanwhile). "

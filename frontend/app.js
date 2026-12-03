@@ -1299,8 +1299,12 @@ Object.assign(actions, {
     updateStep("Approving requirements...");
     try {
       if (drafts.length) await post(`/projects/${id}/requirements/decision`, { ids: drafts, decision: "approved" });
-      updateStep("Approving the scope...");
-      await post(`/projects/${id}/scope/approve`, { comment: "Accepted all requirements." });
+      updateStep("Checking the scope...");
+      const scopeStatus = await api(`/projects/${id}/scope/status`);
+      if (scopeStatus?.gate !== "completed") {
+        updateStep("Approving the scope...");
+        await post(`/projects/${id}/scope/approve`, { comment: "Accepted all requirements." });
+      }
       await reloadProject(context);
       const gaps = await reloadScope(context);
       updateStep("Analyzing coverage gaps with the LLM...");

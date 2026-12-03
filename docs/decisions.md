@@ -239,6 +239,12 @@ Accepting a change to an approved plan creates a linked draft version and schedu
 
 Execution updates are interpreted and stored (category, severity, confidence, suggested action), but the interpreter only flags execution state and notifies the PM; it never writes a task date. A selective rebuild re-runs the deterministic Agent 3 scheduler with published windows pinned for locked/completed/in-flight work and blocked/overdue not-started work restarted from today, then emits exactly one successor draft with a real diff. Decision options are computed from the approved plan, live tasks, team load and milestones; applying one turns it into rebuild constraints and is recorded as `applied` only after the draft exists. Rebuilds and decision applications return `409` while another draft is open, and both publish only through Plan Review. Consequence: the PM gets a closed execution -> decision loop without a second approval path; there is no automatic event -> rebuild and no undo, so a correction is always a new change draft.
 
+### ADR-028: Re-approving an approved scope is a typed 409, and accept-all checks the gate first
+
+**Status:** Approved
+
+A second `POST /projects/{id}/scope/approve` (double click, or accept-all after the scope was already approved) used to hit the gate's generic "not waiting" branch, so the UI stopped the whole chain even though the desired state was already true. The endpoint keeps returning 409 — there is no second write path — but when the completed gate recorded `outcome=approved` and `written=true`, the detail is `{"code": "scope_already_approved", ...}`. No graph resume happens, so no second `scope.approved` audit row is written. The frontend accept-all now reads `GET /scope/status` first and skips the approve call when `gate == "completed"`. Consequence: repeating the action is safe and the chain continues; only a real gate failure stops it.
+
 ## Decision Log
 
 | Date | Decision | Reason |
@@ -262,3 +268,4 @@ Execution updates are interpreted and stored (category, severity, confidence, su
 | 2026-11-24 | Plan review never shows a stale job; `app.js` cache-busted per load (ADR-023) | A stopped poll left "Working..." forever after a restart and a cached script hid UI fixes; the screen now follows the server |
 | 2026-11-24 | Agent 4 confidence capped by evidence + verdict-consistent recommendation + Plan health endpoint/card + "Automatic checks only" (ADR-024) | A review must not sound certain about missing data; the PM can see the numbers behind a verdict for free and a rate-limited demo still saves a real review |
 | 2026-12-02 | Execution updates, selective rebuild and computed decision options all publish through Plan Review (ADR-027) | Execution drift must feed the PM's decision without giving an agent a write path; one gate and one draft at a time keeps before/after auditable |
+| 2026-12-03 | Re-approving an approved scope returns 409 `scope_already_approved`; accept-all skips the approve call when the gate is completed (ADR-028) | A repeated action must not stop the one-click chain or write a duplicate audit row |

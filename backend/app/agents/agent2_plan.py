@@ -485,9 +485,10 @@ def generate_plan(
     batch_input_reserve = sum(estimate_input_tokens(messages) for messages in batch_messages)
 
     # The reconciliation call reads one story per requirement plus a few tasks each.
-    # 300 tokens per requirement is a generous bound for that JSON.
+    # 150 tokens per requirement is a generous bound for that JSON (the real call is ~2-3k
+    # for a 19-requirement plan), and keeps the whole reservation under the default budget.
     reconciliation_input_reserve = (
-        estimate_input_tokens(batch_messages[0]) + max(2000, len(requirements) * 300)
+        estimate_input_tokens(batch_messages[0]) + max(2000, len(requirements) * 150)
     )
     retry_input_reserve = estimate_input_tokens(batch_messages[0]) + output_limit + 500
 

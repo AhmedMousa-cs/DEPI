@@ -69,14 +69,14 @@ def approval_blockers(db: Session, project: Project | None, pv: PlanVersion | No
     """None = approvable. Otherwise {"code", "message", ...} explaining why not."""
     if project is None:
         return {"code": "project_not_found", "message": "Project not found."}
-    if project.status != PLAN_STATUS_FOR_REVIEW:
-        return {"code": "gate_not_open",
-                "message": f"The plan can only be approved while the project is in '{PLAN_STATUS_FOR_REVIEW}' "
-                           f"(it is '{project.status}')."}
     if pv is None:
         return {"code": "version_not_found", "message": "Plan version not found."}
     if pv.status != "draft":
         return {"code": "not_a_draft", "message": f"Plan version {pv.version} is '{pv.status}', not a draft."}
+    if project.status != PLAN_STATUS_FOR_REVIEW:
+        return {"code": "gate_not_open",
+                "message": f"The plan can only be approved while the project is in '{PLAN_STATUS_FOR_REVIEW}' "
+                           f"(it is '{project.status}')."}
     latest = pvs.latest_version(db, pv.project_id)
     if latest is not None and latest.version != pv.version:
         return {"code": "superseded", "message": f"Version {latest.version} replaced this draft."}

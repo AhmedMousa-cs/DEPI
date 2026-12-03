@@ -15,6 +15,8 @@ class ModelResponse:
     content: str
     usage: LLMUsage
     model: str
+    finish_reason: str | None = None
+    refusal: str | None = None
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,8 @@ class StructuredResult:
     usage: LLMUsage
     model: str
     attempts: int
+    finish_reason: str | None = None
+    refusal: str | None = None
 
 
 @runtime_checkable

@@ -241,3 +241,49 @@ def test_v2_schema_fields_and_order_rules():
                 ],
             }
         )
+
+
+def test_self_correction_aggregates_usage_across_passes(monkeypatch):
+    calls = []
+
+    def fake_structured_call(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            return fake_result(incomplete_plan([1, 2]), "first pass")
+        return fake_result(good_plan([1, 2]), "second pass")
+
+    monkeypatch.setattr(agent2_plan, "structured_call", fake_structured_call)
+    loop = agent2_plan.self_correcting_call(reqs((1, "high"), (2, "medium")))
+    result = loop(
+        model=object(),
+        messages=[{"role": "user", "content": "requirements"}],
+        schema=PlanningOutput,
+        max_attempts=agent2_plan.MAX_PASSES * agent2_plan.ATTEMPTS_PER_PASS,
+        max_tokens=1000,
+    )
+
+    assert result.usage.input_tokens == 20
+    assert result.usage.output_tokens == 20
+    assert result.attempts == 2
+
+
+def test_self_correction_preserves_usage_when_quality_checks_fail(monkeypatch):
+    monkeypatch.setattr(
+        agent2_plan,
+        "structured_call",
+        lambda **kwargs: fake_result(incomplete_plan([1, 2]), "still broken"),
+    )
+    loop = agent2_plan.self_correcting_call(reqs((1, "high"), (2, "medium")))
+
+    with pytest.raises(agent2_plan.PlanQualityError) as excinfo:
+        loop(
+            model=object(),
+            messages=[{"role": "user", "content": "requirements"}],
+            schema=PlanningOutput,
+            max_attempts=agent2_plan.MAX_PASSES * agent2_plan.ATTEMPTS_PER_PASS,
+            max_tokens=1000,
+        )
+
+    assert excinfo.value.usage.input_tokens == 30
+    assert excinfo.value.usage.output_tokens == 30
+    assert excinfo.value.attempts == 3

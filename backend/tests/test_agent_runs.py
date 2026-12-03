@@ -168,6 +168,42 @@ def test_failed_run_is_persisted_and_audited():
     assert "agent.run.failed" in audit_actions()
 
 
+def test_failed_run_persists_available_usage_and_cost():
+    p = pid()
+
+    def failure_with_usage(**kw):
+        exc = RuntimeError("structured response validation failed")
+        exc.usage = SimpleNamespace(input_tokens=100, output_tokens=50)
+        raise exc
+
+    with pytest.raises(RuntimeError):
+        go(p, call=failure_with_usage)
+
+    [row] = runs()
+    assert row.status == "failed"
+    assert (row.input_tokens, row.output_tokens, row.total_tokens) == (100, 50, 150)
+    assert row.cost_usd == Decimal("0.0002")
+
+
+def test_failed_run_logs_finish_reason_and_refusal_metadata():
+    p = pid()
+
+    def diagnostic_failure(**kw):
+        exc = RuntimeError("provider returned incomplete response")
+        exc.finish_reason = "length"
+        exc.refusal = "Request was refused"
+        raise exc
+
+    with pytest.raises(RuntimeError):
+        go(p, call=diagnostic_failure)
+
+    [row] = runs()
+    assert row.status == "failed"
+    assert "provider returned incomplete response" in row.error
+    assert "finish_reason='length'" in row.error
+    assert "refusal_present=True" in row.error
+
+
 # ---------- budgets ----------
 def test_per_job_token_budget(monkeypatch):
     p = pid()

@@ -14,12 +14,15 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 
 from app.agents.plan_checks import plan_issues
+from app.config import settings
 from app.llm.structured import structured_call
-from app.llm.runner import StructuredRun, run_structured
+from app.llm.runner import StructuredRun, run_structured, estimate_input_tokens
 from app.llm.usage import unwrap_parsed
 from app.schemas.planning import PlanningOutput
+from pydantic import BaseModel
 from app.services.injection_guard import detect_injection, wrap_untrusted
 
 log = logging.getLogger("nexus.agent2")
@@ -140,64 +143,464 @@ def _feedback(hard: list[str], soft: list[str]) -> str:
 
 
 def self_correcting_call(requirements: list[dict], *, passes: int = MAX_PASSES):
-    """A run_structured `call` that checks the agent's own plan and feeds failures back to the model.
-
-    The state dict holds the issues of the last pass, so the caller can record them in the audit.
-    """
+    """Run deterministic self-correction while preserving usage from every model pass."""
     state: dict[str, list[str]] = {"hard": [], "soft": []}
 
     def call(*, model, messages, schema, max_attempts, max_tokens):
         per_pass = max(1, max_attempts // passes)
         current = list(messages)
+        total_input = 0
+        total_output = 0
+        total_attempts = 0
+        has_usage = False
+        result = None
+        parsed = None
+
+        def add_usage(holder):
+            nonlocal total_input, total_output, has_usage
+            usage = getattr(holder, "usage", None)
+            if usage is None:
+                return
+            input_tokens = getattr(usage, "input_tokens", None)
+            output_tokens = getattr(usage, "output_tokens", None)
+            if (
+                isinstance(input_tokens, int) and not isinstance(input_tokens, bool)
+                and input_tokens >= 0
+                and isinstance(output_tokens, int) and not isinstance(output_tokens, bool)
+                and output_tokens >= 0
+            ):
+                total_input += input_tokens
+                total_output += output_tokens
+                has_usage = True
+
+        def attach_totals(exc):
+            if has_usage:
+                exc.usage = SimpleNamespace(
+                    input_tokens=total_input,
+                    output_tokens=total_output,
+                )
+            exc.attempts = total_attempts
+            return exc
+
         for _ in range(passes):
-            result = structured_call(
-                model=model, messages=current, schema=schema, max_attempts=per_pass, max_tokens=max_tokens
-            )
+            try:
+                result = structured_call(
+                    model=model,
+                    messages=current,
+                    schema=schema,
+                    max_attempts=per_pass,
+                    max_tokens=max_tokens,
+                )
+            except Exception as exc:
+                add_usage(exc)
+                raise attach_totals(exc)
+
+            add_usage(result)
+            attempts = getattr(result, "attempts", 1)
+            total_attempts += attempts if isinstance(attempts, int) and attempts > 0 else 1
+
             parsed = unwrap_parsed(result, schema)
             state["hard"], state["soft"] = plan_issues(parsed, requirements)
             if not state["hard"]:
                 break
+
             log.warning("Agent 2 plan needs another pass: %s", state["hard"])
             current = [
                 *current,
                 {"role": "assistant", "content": result.raw_text},
                 {"role": "user", "content": _feedback(state["hard"], state["soft"])},
             ]
+
         if state["hard"]:
-            raise PlanQualityError(state["hard"])
-        return result
+            exc = PlanQualityError(state["hard"])
+            raise attach_totals(exc)
+
+        # Return a normalized result so the runner sees the aggregate, not just
+        # the usage from the final correction pass.
+        aggregate_usage = (
+            SimpleNamespace(input_tokens=total_input, output_tokens=total_output)
+            if has_usage else getattr(result, "usage", None)
+        )
+        return SimpleNamespace(
+            parsed=parsed,
+            value=parsed,
+            raw_text=getattr(result, "raw_text", ""),
+            attempts=total_attempts or 1,
+            usage=aggregate_usage,
+        )
 
     call.state = state  # type: ignore[attr-defined]
     return call
 
 
+# Batching limits the size of each generated planning document.
+BATCH_REQUIREMENTS = 3
+BATCH_CORRECTION_PASSES = 2
+
+
+class _DependencyEdge(BaseModel):
+    predecessor: str
+    successor: str
+
+
+class _DependencyReconciliation(BaseModel):
+    edges: list[_DependencyEdge]
+
+
+def _batches(items: list[dict], size: int) -> list[list[dict]]:
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def _usage_values(holder) -> tuple[int, int] | None:
+    usage = getattr(holder, "usage", None)
+    if usage is None:
+        return None
+    input_tokens = getattr(usage, "input_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None)
+    if (
+        isinstance(input_tokens, int) and not isinstance(input_tokens, bool)
+        and input_tokens >= 0
+        and isinstance(output_tokens, int) and not isinstance(output_tokens, bool)
+        and output_tokens >= 0
+    ):
+        return input_tokens, output_tokens
+    return None
+
+
+def _globalize_batches(batch_outputs: list[PlanningOutput]) -> tuple[list[dict], list[dict], dict[str, str]]:
+    stories: list[dict] = []
+    tasks: list[dict] = []
+    task_batch: dict[str, str] = {}
+    global_task_refs: dict[tuple[int, str], str] = {}
+    global_story_refs: dict[tuple[int, str], str] = {}
+
+    story_number = 0
+    task_number = 0
+
+    for batch_index, output in enumerate(batch_outputs):
+        for story in output.stories:
+            story_number += 1
+            old_ref = story.ref
+            new_ref = f"S{story_number}"
+            global_story_refs[(batch_index, old_ref)] = new_ref
+
+            item = story.model_dump()
+            item["ref"] = new_ref
+            item["order"] = story_number
+            stories.append(item)
+
+        for task in output.tasks:
+            task_number += 1
+            global_task_refs[(batch_index, task.ref)] = f"T{task_number}"
+
+    for batch_index, output in enumerate(batch_outputs):
+        local_tasks = {task.ref: task for task in output.tasks}
+        for task in output.tasks:
+            new_ref = global_task_refs[(batch_index, task.ref)]
+            item = task.model_dump()
+            item["ref"] = new_ref
+            item["story_ref"] = global_story_refs[(batch_index, task.story_ref)]
+            item["depends_on"] = [
+                global_task_refs[(batch_index, dep)]
+                for dep in task.depends_on
+            ]
+            task_batch[new_ref] = str(batch_index)
+            tasks.append(item)
+
+    return stories, tasks, task_batch
+
+
+def _reconcile_dependencies(
+    *,
+    model,
+    stories: list[dict],
+    tasks: list[dict],
+    task_batch: dict[str, str],
+    max_tokens: int,
+):
+    task_summary = [
+        {
+            "ref": task["ref"],
+            "batch": task_batch[task["ref"]],
+            "story_ref": task["story_ref"],
+            "title": task["title"],
+            "rationale": task.get("rationale"),
+            "existing_dependencies": task["depends_on"],
+        }
+        for task in tasks
+    ]
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a dependency auditor. Return JSON matching the supplied schema. "
+                "Identify only necessary dependencies between tasks belonging to DIFFERENT batches. "
+                "Do not repeat existing dependencies. Do not add dependencies within the same batch. "
+                "Do not invent tasks or references. A dependency means the predecessor must finish "
+                "before the successor can start. Prefer no edge over an uncertain edge. "
+                "Never create a cycle."
+            ),
+        },
+        {
+            "role": "user",
+            "content": (
+                "Review this complete plan and return cross-batch dependency edges. "
+                "For each edge, predecessor is the task that must happen first, and successor "
+                "is the task that depends on it.\n\n"
+                + json.dumps(
+                    {"stories": stories, "tasks": task_summary},
+                    ensure_ascii=False,
+                )
+            ),
+        },
+    ]
+
+    result = structured_call(
+        model=model,
+        messages=messages,
+        schema=_DependencyReconciliation,
+        max_attempts=1,
+        max_tokens=max_tokens,
+    )
+    try:
+        parsed = unwrap_parsed(result, _DependencyReconciliation)
+        known = {task["ref"] for task in tasks}
+        existing = {
+            (task["ref"], dependency)
+            for task in tasks
+            for dependency in task["depends_on"]
+        }
+
+        additions: set[tuple[str, str]] = set()
+        for edge in parsed.edges:
+            predecessor = edge.predecessor
+            successor = edge.successor
+
+            if predecessor not in known or successor not in known:
+                raise PlanQualityError([
+                    f"dependency reconciliation returned an unknown task reference: "
+                    f"{predecessor} -> {successor}"
+                ])
+            if predecessor == successor:
+                raise PlanQualityError([
+                    f"dependency reconciliation returned a self-dependency: {predecessor}"
+                ])
+            if task_batch[predecessor] == task_batch[successor]:
+                raise PlanQualityError([
+                    f"dependency reconciliation returned a same-batch edge: "
+                    f"{predecessor} -> {successor}"
+                ])
+            if (successor, predecessor) in existing:
+                continue
+            if (predecessor, successor) in existing or (predecessor, successor) in additions:
+                raise PlanQualityError([
+                    f"dependency reconciliation returned a reverse edge: "
+                    f"{predecessor} -> {successor}"
+                ])
+            additions.add((successor, predecessor))
+
+        by_ref = {task["ref"]: task for task in tasks}
+        for successor, predecessor in additions:
+            if predecessor not in by_ref[successor]["depends_on"]:
+                by_ref[successor]["depends_on"].append(predecessor)
+
+        return result
+
+    except Exception as exc:
+        usage = getattr(result, "usage", None)
+        if getattr(exc, "usage", None) is None and usage is not None:
+            exc.usage = usage
+
+        attempts = getattr(result, "attempts", 0)
+        if not getattr(exc, "attempts", 0):
+            exc.attempts = attempts
+
+        raise
+
+
+
+def _validate_final_plan(stories: list[dict], tasks: list[dict], requirements: list[dict]) -> PlanningOutput:
+    requirement_ids = [int(item["id"]) for item in requirements]
+    stories_by_requirement: dict[int, int] = {}
+    for story in stories:
+        rid = int(story["requirement_id"])
+        stories_by_requirement[rid] = stories_by_requirement.get(rid, 0) + 1
+
+    duplicates = [
+        rid for rid, count in stories_by_requirement.items()
+        if count != 1
+    ]
+    missing = sorted(set(requirement_ids) - set(stories_by_requirement))
+    unexpected = sorted(set(stories_by_requirement) - set(requirement_ids))
+
+    if duplicates or missing or unexpected:
+        raise PlanQualityError([
+            f"expected exactly one story per approved requirement; "
+            f"duplicates={duplicates}, missing={missing}, unexpected={unexpected}"
+        ])
+
+    # Keep task order local to each story, as required by PlanningOutput.
+    counters: dict[str, int] = {}
+    for task in tasks:
+        story_ref = task["story_ref"]
+        counters[story_ref] = counters.get(story_ref, 0) + 1
+        task["order"] = counters[story_ref]
+
+    final = PlanningOutput.model_validate({"stories": stories, "tasks": tasks})
+    hard, _ = plan_issues(final, requirements)
+    if hard:
+        raise PlanQualityError(hard)
+    return final
+
+
 def generate_plan(
-    *, project_id: int, requirements: list[dict], context: PlanningContext | None = None, job_id: int | None = None
+    *, project_id: int, requirements: list[dict], context: PlanningContext | None = None,
+    job_id: int | None = None
 ) -> PlanRun:
     if not requirements:
         raise ValueError("Agent 2 needs at least one approved requirement")
+
     flags = injection_flags(requirements)
     ctx_flags = context_flags(context)
     if flags or ctx_flags:
-        # The text is still used as data; the PM sees the warning in the audit trail.
         log.warning(
             "instruction-like text in Agent-2 input of project %s: requirements=%s context=%s",
             project_id, flags, ctx_flags,
         )
-    messages = build_messages(requirements, context)
-    loop = self_correcting_call(requirements)
+
+    batches = _batches(requirements, BATCH_REQUIREMENTS)
+    batch_messages = [build_messages(batch, context) for batch in batches]
+
+    # One reconciliation call follows the bounded batch calls.
+    # Reserve the worst case before the first provider request.
+    per_batch_calls = BATCH_CORRECTION_PASSES
+    total_calls = len(batches) * per_batch_calls + 1
+    output_limit = settings.llm_max_output_tokens
+
+    batch_input_reserve = sum(
+        estimate_input_tokens(messages) * per_batch_calls
+        + (output_limit + 1000) * max(0, per_batch_calls - 1)
+        for messages in batch_messages
+    )
+
+    # Conservative reconciliation input reservation: all generated task text,
+    # plus a safety allowance for JSON structure and instructions.
+    total_requirement_chars = sum(
+        len(str(item.get("text", ""))) for item in requirements
+    )
+    reconciliation_input_reserve = max(
+        1000,
+        estimate_input_tokens(batch_messages[0])
+        + total_requirement_chars
+        + len(requirements) * 1200,
+    )
+
+    reserve_input = batch_input_reserve + reconciliation_input_reserve
+    reserve_output = total_calls * output_limit
+
+    loop_state: dict[str, list[str]] = {"soft": []}
+
+    def batched_call(*, model, messages, schema, max_attempts, max_tokens):
+        total_input = 0
+        total_output = 0
+        actual_attempts = 0
+        has_usage = False
+
+        def collect(holder):
+            nonlocal total_input, total_output, actual_attempts, has_usage
+            values = _usage_values(holder)
+            if values is not None:
+                total_input += values[0]
+                total_output += values[1]
+                has_usage = True
+            attempts = getattr(holder, "attempts", 0)
+            if isinstance(attempts, int) and not isinstance(attempts, bool) and attempts > 0:
+                actual_attempts += attempts
+
+        def attach(exc):
+            if has_usage:
+                exc.usage = SimpleNamespace(
+                    input_tokens=total_input,
+                    output_tokens=total_output,
+                )
+            exc.attempts = actual_attempts
+            return exc
+
+        batch_outputs: list[PlanningOutput] = []
+        all_soft: list[str] = []
+
+        for batch_index, batch in enumerate(batches):
+            batch_loop = self_correcting_call(
+                batch,
+                passes=BATCH_CORRECTION_PASSES,
+            )
+            try:
+                result = batch_loop(
+                    model=model,
+                    messages=batch_messages[batch_index],
+                    schema=PlanningOutput,
+                    max_attempts=BATCH_CORRECTION_PASSES,
+                    max_tokens=max_tokens,
+                )
+            except Exception as exc:
+                collect(exc)
+                raise attach(exc)
+
+            collect(result)
+            batch_outputs.append(unwrap_parsed(result, PlanningOutput))
+            all_soft.extend(batch_loop.state["soft"])
+
+        try:
+            stories, tasks, task_batch = _globalize_batches(batch_outputs)
+            reconciliation_messages = None
+            reconciliation_result = _reconcile_dependencies(
+                model=model,
+                stories=stories,
+                tasks=tasks,
+                task_batch=task_batch,
+                max_tokens=max_tokens,
+            )
+            collect(reconciliation_result)
+        except Exception as exc:
+            collect(exc)
+            raise attach(exc)
+
+        # Final schema validation catches unknown refs, duplicate refs and cycles.
+        try:
+            final = _validate_final_plan(stories, tasks, requirements)
+        except Exception as exc:
+            raise attach(exc)
+
+        loop_state["soft"] = all_soft
+        aggregate_usage = (
+            SimpleNamespace(input_tokens=total_input, output_tokens=total_output)
+            if has_usage else None
+        )
+        return SimpleNamespace(
+            parsed=final,
+            value=final,
+            raw_text="",
+            attempts=actual_attempts or total_calls,
+            usage=aggregate_usage,
+        )
+
+    messages_for_audit = build_messages(requirements, context)
     run: StructuredRun = run_structured(
         project_id=project_id,
         job_id=job_id,
         agent="agent2_plan",
         prompt_version=PROMPT_VERSION,
-        messages=messages,
+        messages=messages_for_audit,
         schema=PlanningOutput,
-        max_attempts=MAX_PASSES * ATTEMPTS_PER_PASS,
-        call=loop,
+        max_attempts=total_calls,
+        call=batched_call,
+        reserve_input_tokens=reserve_input,
+        reserve_output_tokens=reserve_output,
     )
+
     return PlanRun(
         parsed=run.parsed,
         run_id=run.run_id,
-        soft_issues=list(loop.state["soft"]),  # type: ignore[attr-defined]
+        soft_issues=list(loop_state["soft"]),
     )

@@ -61,6 +61,7 @@ class OllamaProvider:
                 content=content,
                 usage=LLMUsage(input_tokens=tin, output_tokens=tout, total_tokens=tin + tout, estimated_cost_usd=0.0),
                 model=self.model,
+                finish_reason=data.get("done_reason"),
             )
         except Exception as exc:
             raise LLMProviderError(f"Ollama error: {exc}") from exc

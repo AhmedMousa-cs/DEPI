@@ -32,6 +32,11 @@ def create_job(
     )
     if orchestration is not None:
         raise HTTPException(409, {"code": "orchestrator_active", "message": "An orchestration run is active."})
+    if body.type == "agent2.plan" and project.status == "active":
+        raise HTTPException(409, {
+            "code": "active_project_requires_orchestrator",
+            "message": "Agent 2 can run on an active project only as part of orchestration.",
+        })
     if body.type not in HANDLERS:
         raise HTTPException(422, f"Unknown job type '{body.type}'")
     job = Job(project_id=project_id, type=body.type, params=body.params, created_by=user.id)

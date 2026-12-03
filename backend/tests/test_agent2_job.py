@@ -1,13 +1,15 @@
 """Agent 2 as a job: the LLM step is replaced by a fake, queue/DB/audit/review are real."""
+from datetime import timedelta
 from types import SimpleNamespace
 
 from sqlalchemy import select
 
 from app.agents import agent2_plan
-from app.db.models import Project, Requirement, Source, Task, UserStory
+from app.db.models import Job, Project, Requirement, Source, Task, UserStory
 from app.db.session import SessionLocal
 from app.schemas.planning import PlanningOutput
-from app.services.jobs import process_one
+from app.services.agent2_job import run_agent2_plan_stage
+from app.services.jobs import JobContext, process_one, utcnow
 from helpers import assign_tl, audit_rows, client, make_project, pm_headers, tl_headers
 
 PLAN = PlanningOutput(
@@ -197,6 +199,37 @@ def test_plan_review_status_is_plannable(monkeypatch):
     seed_approved(pid)
     set_status(pid, "plan_review")
     assert run_job(pm, pid)["status"] == "done"
+
+
+def test_manual_agent2_job_is_rejected_for_active_project():
+    pm = pm_headers()
+    pid = make_project(pm)["id"]
+    seed_approved(pid)
+    set_status(pid, "active")
+
+    response = client.post(f"/projects/{pid}/jobs", json={"type": "agent2.plan"}, headers=pm)
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "active_project_requires_orchestrator"
+
+
+def test_orchestrator_owned_agent2_stage_is_allowed_for_active_project(monkeypatch):
+    monkeypatch.setattr(agent2_plan, "generate_plan", fake_plan())
+    pm = pm_headers()
+    pid = make_project(pm)["id"]
+    seed_approved(pid)
+    set_status(pid, "active")
+    with SessionLocal() as db:
+        job = Job(project_id=pid, type="orchestrator.run", params={"run_id": "test-active-agent2"})
+        db.add(job)
+        db.commit()
+        job_id = job.id
+
+    result = run_agent2_plan_stage(JobContext(job_id, utcnow() + timedelta(seconds=60)), {})
+
+    assert result.startswith("stories_drafted:")
+    with SessionLocal() as db:
+        assert db.get(Project, pid).status == "active"
 
 
 def test_team_leader_cannot_start_planning():

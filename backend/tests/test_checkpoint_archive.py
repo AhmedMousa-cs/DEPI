@@ -39,6 +39,18 @@ def test_spike_thread_is_archived_idempotently_before_unified_run(monkeypatch):
         original_counts = _thread_counts(source)
         assert original_counts["checkpoints"] > 0
 
+        with SessionLocal() as db:
+            queued = Job(project_id=project_id, type="orchestrator.run", params={"run_id": "archive-lock-test"})
+            db.add(queued)
+            db.commit()
+            queued_id = queued.id
+        with pytest.raises(RuntimeError, match="active orchestrator job"):
+            archive_spike_checkpoints(project_ids={project_id})
+        assert _thread_counts(source) == original_counts
+
+        with SessionLocal() as db:
+            db.delete(db.get(Job, queued_id))
+            db.commit()
         moved = archive_spike_checkpoints(project_ids={project_id})
         assert len(moved) == 1 and moved[0]["source"] == source and moved[0]["archive"] == archive
         assert moved[0]["rows"] == original_counts

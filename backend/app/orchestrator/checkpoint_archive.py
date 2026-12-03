@@ -11,6 +11,7 @@ from app.orchestrator.state import GRAPH_VERSION as SPIKE_GRAPH_VERSION
 
 ARCHIVE_SUFFIX = ":legacy-spike"
 CHECKPOINT_TABLES = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
+ACTIVE_JOB_STATUSES = ("queued", "running", "waiting_for_pm")
 _THREAD_RE = re.compile(r"^project:([1-9][0-9]*)$")
 
 
@@ -47,6 +48,17 @@ def archive_spike_checkpoints(
                 if project_ids is not None and project_id not in project_ids:
                     continue
                 target = f"{source}{ARCHIVE_SUFFIX}"
+
+                # Start/retry paths serialize on the project/job rows. Holding both prevents a
+                # worker from claiming an orchestration job while its checkpoint key is moving.
+                conn.execute("SELECT id FROM projects WHERE id = %s FOR UPDATE", (project_id,))
+                jobs = conn.execute(
+                    "SELECT id, status FROM jobs WHERE project_id = %s AND type = 'orchestrator.run' "
+                    "FOR UPDATE",
+                    (project_id,),
+                ).fetchall()
+                if any(job["status"] in ACTIVE_JOB_STATUSES for job in jobs):
+                    raise RuntimeError(f"Project {project_id} has an active orchestrator job; archive it while idle.")
 
                 versions = {
                     item["graph_version"]

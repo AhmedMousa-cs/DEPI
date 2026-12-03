@@ -3,8 +3,9 @@
 ## State
 All milestone work through M11 and M6-B is merged to `main`, together with the M12 loop (execution
 updates, selective rebuild, decision engine). `main` carries PR #73 (`420a78b`), PR #74
-(`ede49b3`), PR #75 (`e2b3be2`) and PR #76 (`e88f3f2`, the v4 freshness follow-up). A milestone is
-DONE only with evidence recorded below.
+(`ede49b3`), PR #75 (`e2b3be2`), PR #76 (`e88f3f2`, the v4 freshness follow-up), PR #78
+(`66ef1b9`, batched Agent 2) and PR #79 (`32b55e7`, the batched-planning sizing/retry fix). A
+milestone is DONE only with evidence recorded below.
 
 - **Schema:** `d4e5f6a7b8c9`, one Alembic head. Never leave a second head.
 - **Demo project 17 "Mousa yal3b":** v1-v3 `superseded`, **v4 `draft`** + Agent 4 review
@@ -14,8 +15,8 @@ DONE only with evidence recorded below.
 - **Demo snapshot:** `backups/nexus-2026-12-02-pre-demo-v4.dump` (sha256
   `3C6B6103BC4922C2415545864581797A3F6242B48AD047D04270B6AAEE95777F`) - the newest dump, so
   `restore-demo.ps1` picks it by default.
-- **Verification:** backend **659 passed**; `verify-demo.ps1` **READY - 22/22**; `api`, `worker`
-  and `db` are healthy.
+- **Verification:** backend **677 passed** (CI on PR #79); `verify-demo.ps1` **READY - 22/22**;
+  `api`, `worker` and `db` are healthy.
 
 ## Delivery polish (2026-11-25)
 - [x] **README rewritten for a reader who has never seen the repo**: why, the 9-stage flow with its PM gates, an ASCII architecture diagram, the code-enforced design rules (validated tools, deterministic facts, evidence-capped confidence, verdict consistency, server-side budgets, injection guard, audit log), quick start with demo accounts, test commands, repo layout, docs index, and an honest "known limitations / next phase" list
@@ -86,6 +87,43 @@ DONE only with evidence recorded below.
   full rebuild -> real `diff_from_prev`; 4 feasible options -> reassign apply -> second diff; approve
   v4 and the rebuilt v6 through the rules review. Scratch DB and temp containers removed; live
   api/worker restarted healthy.
+
+## Agent 2 batching dress rehearsal (2026-12-03)
+- [x] **Full Acts 0-8 rehearsal on a scratch copy** (`nexus_dress`, restored from the v4 dump, temp
+  api/worker on port 8000, live api/worker stopped). Project 19 "Clinic Appointment Booking":
+  brief + transcript, 4-member team, leader `leader@nexus.test`, scope of **19 approved
+  requirements** (including one `decision` open question), Agent 2 -> **19 stories / 70 tasks /
+  475 h**, Agent 3 -> preview ending `2026-12-10` with 0 conflicts, Agent 4 ->
+  `needs_attention` / `approve_with_changes` / `medium`, 2 risks, then **Approve plan** wrote
+  **70/70 dates**, project `active`, and Act 8 tracking (start -> % -> done) rendered
+  `1/70 done / 2% / 0 in progress / 5 overdue`.
+- [x] **Finding 1 - the old image could not plan at all.** A single 19-requirement call was
+  rejected by Groq with `413 Request too large ... Limit 8000, Requested 8099`; the batched Agent 2
+  from PR #78 is the fix (3 requirements per call, strict JSON schema, one reconciliation call).
+- [x] **Finding 2 - the reservation rejected every real plan.** On 19 requirements the up-front
+  reserve was **115,091 tokens** (7 batches x 8192 output + 1200 per requirement for
+  reconciliation), so the default 80k job budget failed before the first call. After a first trim
+  it was still 81,060. PR #79 reserves one pass over the batches, one retry and the reconciliation
+  call with a realistic reconciliation allowance; the 19-requirement case reserves **under 80k**
+  and a regression test pins it.
+- [x] **Finding 3 - one batch left an approved requirement without a story.** Requirement 93 is an
+  open question (`type=decision`, no module) and the model skipped it; the deterministic quality
+  check then failed the whole plan (`approved requirements without any story: [93]`).
+  `BATCH_CORRECTION_PASSES=2` re-runs only that batch once, and a regression test proves the retry
+  covers the missing requirement without duplicating the others.
+- [x] **Finding 4 - a rate limit now costs a job retry, not a failed demo.** The first Agent 2
+  attempt stopped on `429` after four batches; the queue retried the job and attempt 2 completed
+  (`19 stories / 70 tasks`, 39,565 tokens in the successful attempt, ~12k more for the throttled
+  one). A clean run takes 3-7 minutes on the free tier because 8k TPM paces seven sequential calls -
+  the demo script now says to pre-run Act 5, approve a smaller scope, or narrate the job.
+- [x] **Unassigned tasks are intentional, not drift.** All 70 tasks start with no assignee; Agent 4
+  files the high-severity "Tasks without an assignee" risk and caps its confidence, the PM assigns
+  in the task editor. The demo script's Act 5 now states this explicitly so nobody "fixes" it
+  before Act 7.
+- [x] **PR #79 merged -> `main` = `32b55e7`**; images rebuilt, live api/worker healthy,
+  `alembic current` = `d4e5f6a7b8c9 (head)`, scratch DB and temp containers removed. Project 17 is
+  untouched: v4 `draft` + Agent 4 review, gate `waiting_for_pm`, 12 tasks / 0 dated, 0 changes, 4
+  risks; `verify-demo.ps1` **READY - 22/22**.
 
 ## PR 1B hardening + Agent 4 reliability (2026-11-29)
 - [x] **PR #63 merged** (`4f4f5b2`, teammate `yousseffmamdouhx`; 27 files, +918/-192) and the stack rebuilt: `/health` ok, `alembic current` = `f2a7c9d4e6b8 (head)`, worker started clean. Post-merge check on project 17: v3 draft + Agent 4 review, gate `waiting_for_pm`, 0 warnings, 0/12 task dates, 0 changes, **Approve plan** enabled; Schedule shows "Agent 3 schedule preview v3 Draft"; PDF downloads

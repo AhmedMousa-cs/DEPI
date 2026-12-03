@@ -6,7 +6,7 @@ import time
 import app.services.job_handlers  # noqa: F401  (registers handlers)
 from app.config import settings
 from app.orchestrator.checkpoints import initialize_postgres_checkpoints
-from app.services.jobs import process_one, recover_stale
+from app.services.jobs import process_one, recover_resumable_jobs, recover_stale
 
 log = logging.getLogger("nexus.worker")
 _stop = False
@@ -31,7 +31,7 @@ def main() -> None:
         did_work = False
         try:
             if time.monotonic() - last_recovery >= settings.job_recovery_interval_seconds:
-                n = recover_stale()
+                n = recover_stale() + recover_resumable_jobs()
                 last_recovery = time.monotonic()
                 if n:
                     log.warning("recovered %d stale job(s)", n)

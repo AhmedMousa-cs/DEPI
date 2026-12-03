@@ -185,6 +185,10 @@ class Job(Base):
         nullable=False,
     )
 
+    current_stage: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    stage_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
     error: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
@@ -194,6 +198,8 @@ class Job(Base):
         JSON,
         nullable=True,
     )
+
+    resume_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     result_ref: Mapped[str | None] = mapped_column(
         String(255),

@@ -407,7 +407,8 @@ def create_draft_version(
     if old_draft is not None:
         old_draft.status = "superseded"
         db.execute(
-            update(Risk).where(Risk.plan_version_id == old_draft.id, Risk.status == "draft").values(status="dismissed")
+            update(Risk).where(Risk.plan_version_id == old_draft.id, Risk.status == "draft")
+            .values(status="superseded")
         )
         write_audit(db, created_by, "plan.draft_superseded", "plan_version", old_draft.id,
                     before={"status": "draft"}, after={"status": "superseded", "by_version": (prev.version + 1)})

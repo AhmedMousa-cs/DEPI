@@ -63,7 +63,7 @@ def test_superseding_a_plan_draft_preserves_accepted_risks():
         old = pvs.get_version(db, pid, old_version)
         risks = {row.title: row.status for row in db.scalars(select(Risk).where(Risk.plan_version_id == old_id))}
         assert old.status == "superseded"
-        assert risks == {"Unreviewed": "dismissed", "PM accepted": "open", "Previously archived": "superseded"}
+        assert risks == {"Unreviewed": "superseded", "PM accepted": "open", "Previously archived": "superseded"}
         assert old.snapshot["tasks"]  # the historical plan snapshot remains available
 
 

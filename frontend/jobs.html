@@ -39,7 +39,7 @@ async function main() {
     '<section><label>Project <select id="proj"></select></label></section>' +
     '<section><h3>Background job (demo.echo)</h3><div id="jobctl"></div>' +
     '<div class="bar"><span id="bar"></span></div><p id="jobstate">No job started.</p><pre id="joblist">-</pre></section>' +
-    '<section><h3>LangGraph approval gate</h3><div id="graphctl"></div><pre id="graphstate">-</pre></section>';
+    '<section><h3>LangGraph spike (retired)</h3><p>The spike API is disabled. Its checkpoint records are archived as evidence; use the project orchestrator for new runs.</p></section>';
   $("who").textContent = "(" + me.email + ", " + role + ")";
   $("out").onclick = logout;
 
@@ -63,21 +63,6 @@ function pmControls() {
     } catch (e) { alert(e.message); }
     refresh();
   };
-  $("graphctl").innerHTML =
-    '<textarea id="gtext" rows="3" placeholder="Input text for the draft"></textarea>' +
-    '<button id="gstart">Start graph</button>' +
-    '<input id="gcomment" placeholder="PM comment (required for reject/modify)">' +
-    '<button id="gapprove">Approve</button><button id="gmodify">Modify</button><button id="greject">Reject</button>';
-  $("gstart").onclick = () => act("/graph/start", { input_text: $("gtext").value });
-  ["approve", "modify", "reject"].forEach((d) => {
-    const decision = { approve: "approved", modify: "modified", reject: "rejected" }[d];
-    $("g" + d).onclick = () => act("/graph/resume", { decision, comment: $("gcomment").value });
-  });
-}
-
-async function act(path, body) {
-  try { await post("/projects/" + pid() + path, body); } catch (e) { alert(e.message); }
-  refresh();
 }
 
 function poll(id) {
@@ -100,9 +85,6 @@ async function refresh() {
     const jobs = await j("/projects/" + pid() + "/jobs");
     $("joblist").textContent = jobs.map((x) => "#" + x.id + " " + x.type + " " + x.status + " " + x.progress + "%").join("\n") || "no jobs";
   } catch (e) { $("joblist").textContent = e.message; }
-  try {
-    $("graphstate").textContent = JSON.stringify(await j("/projects/" + pid() + "/graph/status"), null, 2);
-  } catch (e) { $("graphstate").textContent = e.message; }
 }
 
 if (!getToken()) showLogin(); else main().catch((e) => { if (e.message !== "unauthorized") alert(e.message); });

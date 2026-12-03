@@ -28,6 +28,11 @@ from app.schemas.plan import (
 )
 from app.services import plan_approval, plan_versions as pvs
 from app.services.jobs import ACTIVE_STATUSES
+from app.services.orchestrator import (
+    orchestrator_thread_status,
+    persist_decision_and_requeue,
+    waiting_orchestrator_job,
+)
 from app.services.plan_health import confidence_cap, plan_health
 
 router = APIRouter(prefix="/projects/{project_id}/plan", tags=["plan"])
@@ -142,6 +147,12 @@ def version_health(project_id: int, version: int, db: Session = Depends(get_db),
 def gate_status(project_id: int, version: int, db: Session = Depends(get_db), user: User = PM):
     get_project_or_404(db, project_id)
     _version_or_404(db, project_id, version)
+    job = waiting_orchestrator_job(db, project_id, "plan_gate")
+    if job is not None:
+        thread = orchestrator_thread_status(db, project_id, job)
+        if (thread.get("values") or {}).get("plan_version_id") == pvs.get_version(db, project_id, version).id:
+            return _gate_view({"state": thread["state"], "run_id": thread.get("run_id"),
+                               "result": None}, project_id, version)
     with postgres_checkpointer() as saver:
         return _gate_view(PlanGate(saver).status(project_id, version), project_id, version)
 
@@ -149,7 +160,13 @@ def gate_status(project_id: int, version: int, db: Session = Depends(get_db), us
 @router.post("/versions/{version}/open-gate")
 def open_gate(project_id: int, version: int, db: Session = Depends(get_db), user: User = PM):
     get_project_or_404(db, project_id)
-    _version_or_404(db, project_id, version)
+    pv = _version_or_404(db, project_id, version)
+    job = waiting_orchestrator_job(db, project_id, "plan_gate")
+    if job is not None:
+        thread = orchestrator_thread_status(db, project_id, job)
+        if (thread.get("values") or {}).get("plan_version_id") == pv.id:
+            return _gate_view({"state": thread["state"], "run_id": thread.get("run_id"),
+                               "result": None}, project_id, version)
     db.close()
     try:
         with postgres_checkpointer() as saver:
@@ -175,6 +192,25 @@ def approve(project_id: int, version: int, body: ApproveBody | None = None, db: 
     _version_or_404(db, project_id, version)
     body = body or ApproveBody()
     _precheck(db, project_id, version, body)
+    job = waiting_orchestrator_job(db, project_id, "plan_gate", lock=True)
+    pv = pvs.get_version(db, project_id, version)
+    if job is not None:
+        thread = orchestrator_thread_status(db, project_id, job)
+        if (thread.get("values") or {}).get("plan_version_id") == pv.id:
+            result = plan_approval.approve_plan(
+                db, project_id=project_id, version=version, decided_by=user.id,
+                comment=body.comment, acknowledge_warnings=body.acknowledge_warnings,
+                warnings_token=body.warnings_token, run_id=(job.params or {}).get("run_id"),
+            )
+            if not result.get("written"):
+                db.commit()
+                detail = {k: v for k, v in result.items() if k not in ("written", "outcome")}
+                detail.setdefault("message", "Approval was refused.")
+                raise HTTPException(409, detail)
+            persist_decision_and_requeue(db, job, {"decision": "approved"})
+            db.commit()
+            return {"project_id": project_id, "version": version, "status": "approved",
+                    **{k: v for k, v in result.items() if k != "written"}}
     db.close()
     try:
         with postgres_checkpointer() as saver:
@@ -199,6 +235,21 @@ def reject(project_id: int, version: int, body: RejectBody, db: Session = Depend
     pv = _version_or_404(db, project_id, version)
     unreviewed_change = (pv.status == "draft" and pv.snapshot.get("change_request_id") is not None
                          and not pv.snapshot.get("review"))
+    job = waiting_orchestrator_job(db, project_id, "plan_gate", lock=True)
+    if job is not None:
+        thread = orchestrator_thread_status(db, project_id, job)
+        if (thread.get("values") or {}).get("plan_version_id") == pv.id:
+            result = plan_approval.reject_plan(
+                db, project_id=project_id, version=version, decided_by=user.id,
+                comment=body.comment, run_id=(job.params or {}).get("run_id"),
+            )
+            if not result.get("written"):
+                db.commit()
+                raise HTTPException(409, {"message": result.get("message", "Rejection was refused."),
+                                          "code": result.get("code")})
+            persist_decision_and_requeue(db, job, {"decision": "rejected"})
+            db.commit()
+            return {"project_id": project_id, "version": version, "status": "rejected"}
     db.close()
     try:
         with postgres_checkpointer() as saver:

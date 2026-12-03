@@ -27,6 +27,7 @@ from app.schemas.planning import (
 )
 from app.services.delivery import DeliveryError, update_task_progress
 from app.services.planning import planning_coverage
+from app.services.orchestrator import maybe_resume_planning_review
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["planning"])
 
@@ -216,6 +217,7 @@ def decide_stories_bulk(
         if body.decision == "rejected":
             _cascade_reject_story_tasks(db, project_id, story, comment=body.comment, user=user)
         updated.append(story)
+    maybe_resume_planning_review(db, project_id)
     db.commit()
     for story in updated:
         db.refresh(story)
@@ -245,6 +247,7 @@ def decide_story(
         _cascade_reject_story_tasks(db, project_id, story, comment=body.comment, user=user)
 
     run_id = story.run_id
+    maybe_resume_planning_review(db, project_id)
     db.commit()
     send_pm_score(
         trace_id=_trace_id(db, run_id),
@@ -332,6 +335,7 @@ def decide_tasks_bulk(
         task = rows[tid]
         _apply_task_decision(db, project_id, user, task, decision=body.decision, comment=body.comment, bulk=True)
         updated.append(task)
+    maybe_resume_planning_review(db, project_id)
     db.commit()
     return [_task_out(db, t) for t in updated]
 
@@ -357,6 +361,7 @@ def decide_task(
     _apply_task_decision(db, project_id, user, task, decision=body.decision, comment=body.comment, before=before)
 
     run_id = task.run_id
+    maybe_resume_planning_review(db, project_id)
     db.commit()
     send_pm_score(
         trace_id=_trace_id(db, run_id),

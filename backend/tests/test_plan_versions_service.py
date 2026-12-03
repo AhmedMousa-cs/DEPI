@@ -43,6 +43,30 @@ def test_versions_increment_and_only_one_draft_exists():
     assert audit_rows("plan.draft_superseded")
 
 
+def test_superseding_a_plan_draft_preserves_accepted_risks():
+    pid, _ = setup_project()
+    old_id, old_version = new_draft(pid)
+    with SessionLocal() as db:
+        db.add_all([
+            Risk(project_id=pid, plan_version_id=old_id, title="Unreviewed", description="Draft risk",
+                 severity="medium", likelihood="medium", status="draft", created_by="agent4_risk"),
+            Risk(project_id=pid, plan_version_id=old_id, title="PM accepted", description="Published risk",
+                 severity="high", likelihood="medium", status="open", created_by="agent4_risk"),
+            Risk(project_id=pid, plan_version_id=old_id, title="Previously archived", description="Historical risk",
+                 severity="low", likelihood="low", status="superseded", created_by="agent4_risk"),
+        ])
+        db.commit()
+
+    new_draft(pid)
+
+    with SessionLocal() as db:
+        old = pvs.get_version(db, pid, old_version)
+        risks = {row.title: row.status for row in db.scalars(select(Risk).where(Risk.plan_version_id == old_id))}
+        assert old.status == "superseded"
+        assert risks == {"Unreviewed": "dismissed", "PM accepted": "open", "Previously archived": "superseded"}
+        assert old.snapshot["tasks"]  # the historical plan snapshot remains available
+
+
 def test_database_refuses_two_open_drafts():
     pid, _ = setup_project()
     new_draft(pid)

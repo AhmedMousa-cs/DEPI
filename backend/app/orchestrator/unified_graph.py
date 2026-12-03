@@ -332,6 +332,20 @@ class OrchestratorRunner:
         return {"configurable": {"thread_id": self._thread_id or f"project:{project_id}"},
                 "metadata": {"project_id": project_id, "graph_version": ORCHESTRATOR_GRAPH_VERSION}}
 
+    def status(self, project_id: int) -> dict:
+        snapshot = self._graph.get_state(self._config(project_id))
+        values = dict(snapshot.values or {})
+        pending = _gate_interrupt(snapshot)
+        return {
+            "thread_id": self._thread_id or f"project:{project_id}",
+            "state": "waiting_for_pm" if pending is not None else (
+                "completed" if values and not snapshot.next else "not_started"
+            ),
+            "run_id": values.get("run_id"),
+            "interrupt": pending,
+            "values": values,
+        }
+
     def _initial(self, project_id: int, previous: dict) -> OrchestratorState:
         return {
             "graph_version": ORCHESTRATOR_GRAPH_VERSION,

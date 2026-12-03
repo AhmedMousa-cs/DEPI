@@ -7,7 +7,7 @@ import app.services.job_handlers  # noqa: F401  (registers handlers so types can
 from app.api.common import get_project_or_404, user_has_project_access
 from app.audit import user_actor, write_audit
 from app.auth.dependencies import get_current_user, require_project_access, require_role
-from app.db.models import Job, User
+from app.db.models import Job, Project, User
 from app.db.session import get_db
 from app.schemas.job import JobCreate, JobOut
 from app.services.jobs import ACTIVE_STATUSES, HANDLERS
@@ -22,7 +22,21 @@ def create_job(
     db: Session = Depends(get_db),
     user: User = Depends(require_role("PM")),
 ):
-    get_project_or_404(db, project_id)
+    project = db.scalar(select(Project).where(Project.id == project_id).with_for_update())
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    orchestration = db.scalar(
+        select(Job.id).where(
+            Job.project_id == project_id, Job.type == "orchestrator.run", Job.status.in_(ACTIVE_STATUSES)
+        ).limit(1)
+    )
+    if orchestration is not None:
+        raise HTTPException(409, {"code": "orchestrator_active", "message": "An orchestration run is active."})
+    if body.type == "agent2.plan" and project.status == "active":
+        raise HTTPException(409, {
+            "code": "active_project_requires_orchestrator",
+            "message": "Agent 2 can run on an active project only as part of orchestration.",
+        })
     if body.type not in HANDLERS:
         raise HTTPException(422, f"Unknown job type '{body.type}'")
     job = Job(project_id=project_id, type=body.type, params=body.params, created_by=user.id)

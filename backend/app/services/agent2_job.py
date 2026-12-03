@@ -20,7 +20,7 @@ log = logging.getLogger("nexus.agent2_job")
 PLANNABLE_STATUSES = ("planning", "plan_review", "active")
 
 
-def _load(job_id: int) -> tuple[int, str, list[dict], PlanningContext]:
+def _load(job_id: int) -> tuple[int, str, str, list[dict], PlanningContext]:
     with SessionLocal() as db:
         job = db.get(Job, job_id)
         if job is None:
@@ -44,6 +44,7 @@ def _load(job_id: int) -> tuple[int, str, list[dict], PlanningContext]:
         return (
             project.id,
             project.status,
+            job.type,
             requirements,
             PlanningContext(brief=brief, transcript=transcript, pm_decisions=pm_decisions),
         )
@@ -55,7 +56,9 @@ def run_agent2_plan(ctx: JobContext, params: dict) -> str:
 
 
 def run_agent2_plan_stage(ctx: JobContext, params: dict) -> str:
-    project_id, status, requirements, context = _load(ctx.job_id)
+    project_id, status, job_type, requirements, context = _load(ctx.job_id)
+    if status == "active" and job_type != "orchestrator.run":
+        raise PermanentJobError("Agent 2 can run on an active project only as part of orchestration.")
     if status not in PLANNABLE_STATUSES:
         raise PermanentJobError(
             f"Agent 2 needs an approved scope (project status is '{status}'); approve the scope first."

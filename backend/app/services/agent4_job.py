@@ -15,6 +15,15 @@ log = logging.getLogger("nexus.agent4_job")
 
 @register("agent4.review")
 def run_agent4_review(ctx: JobContext, params: dict) -> str:
+    return run_agent4_review_stage(ctx, params)
+
+
+def run_agent4_review_stage(
+    ctx: JobContext,
+    params: dict,
+    *,
+    open_plan_gate: bool = True,
+) -> str:
     with SessionLocal() as db:
         job = db.get(Job, ctx.job_id)
         if job is None:
@@ -44,7 +53,8 @@ def run_agent4_review(ctx: JobContext, params: dict) -> str:
                            "rule_risks": result.rule_risks_saved, "stopped": result.stopped_reason,
                            "tool_calls": len(result.tool_calls)})
         db.commit()
-    after_review(project_id, version)
+    if open_plan_gate:
+        after_review(project_id, version)
     ctx.heartbeat(progress=100)
     return (f"version:{version};verdict:{result.verdict};risks:{result.agent_risks_saved + result.rule_risks_saved}"
             )[:255]

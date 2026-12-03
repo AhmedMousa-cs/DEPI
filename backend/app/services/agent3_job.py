@@ -96,6 +96,15 @@ def _parse_overrides(raw, task_ids: set[int], member_ids: set[int]) -> list[dict
 
 @register("agent3.schedule")
 def run_agent3_schedule(ctx: JobContext, params: dict) -> str:
+    return run_agent3_schedule_stage(ctx, params)
+
+
+def run_agent3_schedule_stage(
+    ctx: JobContext,
+    params: dict,
+    *,
+    enqueue_agent4_review: bool = True,
+) -> str:
     with SessionLocal() as db:
         job = db.get(Job, ctx.job_id)
         if job is None:
@@ -186,12 +195,13 @@ def run_agent3_schedule(ctx: JobContext, params: dict) -> str:
         version = pv.version
         db.commit()
 
-    try:  # hand over to Agent 4 (one active review job per project at a time)
-        with SessionLocal() as db:
-            db.add(Job(project_id=project_id, type="agent4.review", params={"version": version},
-                       created_by=job.created_by))
-            db.commit()
-    except IntegrityError:
-        log.info("agent4.review already active for project %s", project_id)
+    if enqueue_agent4_review:
+        try:  # hand over to Agent 4 (one active review job per project at a time)
+            with SessionLocal() as db:
+                db.add(Job(project_id=project_id, type="agent4.review", params={"version": version},
+                           created_by=job.created_by))
+                db.commit()
+        except IntegrityError:
+            log.info("agent4.review already active for project %s", project_id)
     ctx.heartbeat(progress=100)
     return f"version:{version};tasks:{len(snapshot['tasks'])};draft:{draft.id};conflicts:{len(snapshot['conflicts'])}"[:255]

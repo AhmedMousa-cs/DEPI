@@ -541,6 +541,61 @@ def test_a_gate_resumed_with_a_bad_payload_writes_nothing(monkeypatch):
     assert version_row(pid, v).status == "draft"
 
 
+def test_concurrent_resumes_consume_the_interrupt_once(monkeypatch):
+    """Two PMs clicking approve at the same time: one writes, the other is told the gate is closed.
+
+    The blocking writer keeps the first resume at the finalize node. The second resume must wait for
+    the per-thread lock instead of passing the stale "waiting_for_pm" check and writing again.
+    """
+    import threading
+
+    pm, pid, data = new_project()
+    v = reviewed(monkeypatch, pm, pid, data)
+    entered, release, second_done = threading.Event(), threading.Event(), threading.Event()
+    calls = []
+
+    class BlockingWriter:
+        def approve(self, **kw):
+            calls.append(kw)
+            entered.set()
+            assert release.wait(30)
+            return {"written": True, "version": kw["version"], "tasks_applied": 0}
+
+        def reject(self, **kw):  # pragma: no cover - the test only approves
+            raise AssertionError("unexpected reject")
+
+    class CountingWriter:
+        def approve(self, **kw):
+            calls.append(kw)
+            return {"written": True, "version": kw["version"], "tasks_applied": 0}
+
+        def reject(self, **kw):  # pragma: no cover - the test only approves
+            raise AssertionError("unexpected reject")
+
+    def run_second():
+        try:
+            return second.approve(pid, v, 2)
+        finally:
+            second_done.set()
+
+    with postgres_checkpointer() as saver_a, postgres_checkpointer() as saver_b:
+        first, second = PlanGate(saver_a, BlockingWriter()), PlanGate(saver_b, CountingWriter())
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first_future = pool.submit(first.approve, pid, v, 1)
+            assert entered.wait(30)
+            second_future = pool.submit(run_second)
+            # The first resume is still inside the finalize node, so the second must block on the
+            # lock rather than finish. Without the fix it runs to completion here.
+            assert not second_done.wait(1.5), "the second resume was not serialized behind the first"
+            release.set()
+            out = first_future.result(timeout=30)
+            with pytest.raises(PlanGateNotWaiting):
+                second_future.result(timeout=30)
+    assert out["state"] == "completed" and out["result"]["written"] is True
+    assert len(calls) == 1
+    assert gate_state(pid, v) == "completed"
+
+
 # ------------------------------------------------------------ agents can't approve
 def _py_files(*folders):
     import pathlib

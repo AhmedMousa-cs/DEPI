@@ -26,6 +26,10 @@ class PermanentJobError(Exception):
     """Raise from a handler when retrying cannot help."""
 
 
+class JobNotWaiting(Exception):
+    """A resume was requested for a job without a pending PM wait."""
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -34,6 +38,9 @@ def utcnow() -> datetime:
 class JobContext:
     job_id: int
     deadline: datetime
+    resume_payload: dict | None = None
+    current_stage: str | None = None
+    stage_attempts: int = 0
 
     def heartbeat(self, progress: int | None = None) -> None:
         values: dict = {"heartbeat_at": utcnow()}
@@ -49,10 +56,44 @@ class JobContext:
 
     def check_deadline(self) -> None:
         if utcnow() > self.deadline:
-            raise JobTimeout(f"job exceeded {settings.job_timeout_seconds}s")
+            stage = f" during stage '{self.current_stage}'" if self.current_stage else ""
+            raise JobTimeout(f"job exceeded {settings.job_timeout_seconds}s{stage}")
+
+    def begin_stage(self, stage: str) -> int:
+        """Start or retry a stage, resetting its deadline and stage-local retry counter."""
+        stage = (stage or "").strip()
+        if not stage or len(stage) > 50:
+            raise ValueError("stage must contain 1..50 non-whitespace characters")
+        with SessionLocal() as db:
+            job = db.scalar(select(Job).where(Job.id == self.job_id).with_for_update())
+            if job is None or job.status != "running":
+                raise RuntimeError("cannot begin a stage for a job that is not running")
+            if job.current_stage == stage:
+                job.stage_attempts += 1
+            else:
+                job.current_stage = stage
+                job.stage_attempts = 1
+            job.heartbeat_at = utcnow()
+            attempt = job.stage_attempts
+            write_audit(
+                db, WORKER_ACTOR, "job.stage_started", "job", job.id,
+                after={"stage": stage, "stage_attempt": attempt},
+            )
+            db.commit()
+        self.current_stage = stage
+        self.stage_attempts = attempt
+        self.deadline = utcnow() + timedelta(seconds=settings.job_timeout_seconds)
+        return attempt
 
 
-Handler = Callable[[JobContext, dict], "str | None"]
+@dataclass(frozen=True)
+class ParkedJob:
+    """Explicit handler outcome for a durable job parked at a PM gate."""
+
+    result_ref: str | None = None
+
+
+Handler = Callable[[JobContext, dict], "str | None | ParkedJob"]
 HANDLERS: dict[str, Handler] = {}
 
 
@@ -93,6 +134,69 @@ def claim_next_job(db) -> Job | None:
     return job
 
 
+def record_job_resume(db, job_id: int, payload: dict) -> bool:
+    """Persist a resume decision while still waiting, before attempting to requeue.
+
+    Call this in the same transaction as the business decision. If requeue is interrupted,
+    recover_resumable_jobs() will find this durable payload and repair the job state.
+    """
+    job = db.get(Job, job_id, with_for_update=True)
+    if job is None:
+        raise JobNotWaiting(f"job {job_id} not found")
+    if job.status != "waiting_for_pm":
+        if job.status == "queued" and job.resume_payload == payload:
+            return False
+        raise JobNotWaiting(f"job {job_id} is not waiting for PM")
+    if job.resume_payload is not None and job.resume_payload != payload:
+        raise JobNotWaiting(f"job {job_id} already has a different resume decision")
+    job.resume_payload = payload
+    write_audit(
+        db, WORKER_ACTOR, "job.resume_recorded", "job", job_id,
+        after={"decision": payload.get("decision"), "stage": job.current_stage},
+    )
+    db.flush()
+    return True
+
+
+def requeue_waiting_job(db, job_id: int) -> bool:
+    """Requeue a job with a previously persisted PM decision; caller owns the transaction."""
+    job = db.get(Job, job_id, with_for_update=True)
+    if job is None:
+        raise JobNotWaiting(f"job {job_id} not found")
+    if job.status == "queued" and job.resume_payload is not None:
+        return False
+    if job.status != "waiting_for_pm" or job.resume_payload is None:
+        raise JobNotWaiting(f"job {job_id} has no persisted PM decision to resume")
+    job.status = "queued"
+    job.available_at = utcnow()
+    job.heartbeat_at = None
+    job.error = None
+    write_audit(db, WORKER_ACTOR, "job.requeued", "job", job_id,
+                after={"reason": "pm_decision", "stage": job.current_stage})
+    db.flush()
+    return True
+
+
+def recover_resumable_jobs() -> int:
+    """Repair the decision-committed / requeue-not-committed crash window."""
+    count = 0
+    with SessionLocal() as db:
+        jobs = db.scalars(
+            select(Job)
+            .where(Job.status == "waiting_for_pm", Job.resume_payload.is_not(None))
+            .with_for_update(skip_locked=True)
+        ).all()
+        for job in jobs:
+            job.status = "queued"
+            job.available_at = utcnow()
+            job.heartbeat_at = None
+            write_audit(db, WORKER_ACTOR, "job.resume_recovered", "job", job.id,
+                        after={"stage": job.current_stage})
+            count += 1
+        db.commit()
+    return count
+
+
 def _settle_done(job_id: int, result_ref: str | None) -> None:
     with SessionLocal() as db:
         job = db.get(Job, job_id, with_for_update=True)
@@ -102,7 +206,22 @@ def _settle_done(job_id: int, result_ref: str | None) -> None:
         job.progress = 100
         job.result_ref = result_ref
         job.finished_at = utcnow()
+        job.resume_payload = None
         write_audit(db, WORKER_ACTOR, "job.done", "job", job_id, after={"result_ref": result_ref})
+        db.commit()
+
+
+def _settle_parked(job_id: int, parked: ParkedJob) -> None:
+    with SessionLocal() as db:
+        job = db.get(Job, job_id, with_for_update=True)
+        if job is None or job.status != "running":
+            return
+        job.status = "waiting_for_pm"
+        job.result_ref = parked.result_ref
+        job.heartbeat_at = None
+        job.resume_payload = None
+        write_audit(db, WORKER_ACTOR, "job.waiting_for_pm", "job", job_id,
+                    after={"stage": job.current_stage, "result_ref": parked.result_ref})
         db.commit()
 
 
@@ -112,8 +231,9 @@ def _settle_failure(job_id: int, exc: Exception, retryable: bool) -> None:
         if job is None or job.status != "running":
             return
         job.error = _msg(exc)
-        if retryable and job.attempts <= settings.job_max_retries:
-            delay = settings.job_backoff_seconds * 2 ** (job.attempts - 1)
+        retry_attempt = job.stage_attempts if job.current_stage else job.attempts
+        if retryable and retry_attempt <= settings.job_max_retries:
+            delay = settings.job_backoff_seconds * 2 ** (retry_attempt - 1)
             job.status = "queued"
             job.available_at = utcnow() + timedelta(seconds=delay)
             action = "job.retry"
@@ -123,7 +243,7 @@ def _settle_failure(job_id: int, exc: Exception, retryable: bool) -> None:
             action = "job.failed"
         write_audit(
             db, WORKER_ACTOR, action, "job", job_id,
-            after={"error": job.error, "attempt": job.attempts},
+            after={"error": job.error, "attempt": retry_attempt, "stage": job.current_stage},
         )
         db.commit()
 
@@ -135,9 +255,14 @@ def process_one() -> bool:
         if job is None:
             return False
         job_id, job_type, params = job.id, job.type, dict(job.params or {})
+        resume_payload = job.resume_payload
+        current_stage, stage_attempts = job.current_stage, job.stage_attempts
     ctx = JobContext(
         job_id=job_id,
         deadline=utcnow() + timedelta(seconds=settings.job_timeout_seconds),
+        resume_payload=resume_payload,
+        current_stage=current_stage,
+        stage_attempts=stage_attempts,
     )
     try:
         handler = HANDLERS.get(job_type)
@@ -151,7 +276,10 @@ def process_one() -> bool:
         log.exception("job %s raised", job_id)
         _settle_failure(job_id, exc, retryable=True)
     else:
-        _settle_done(job_id, result_ref)
+        if isinstance(result_ref, ParkedJob):
+            _settle_parked(job_id, result_ref)
+        else:
+            _settle_done(job_id, result_ref)
     return True
 
 
@@ -167,7 +295,8 @@ def recover_stale() -> int:
         ).all()
         for job in stale:
             job.error = "worker stopped responding"
-            if job.attempts <= settings.job_max_retries:
+            retry_attempt = job.stage_attempts if job.current_stage else job.attempts
+            if retry_attempt <= settings.job_max_retries:
                 job.status = "queued"
                 job.available_at = utcnow()
             else:
@@ -187,7 +316,7 @@ def recover_stale() -> int:
                 )
             write_audit(
                 db, WORKER_ACTOR, "job.recovered", "job", job.id,
-                after={"status": job.status, "attempt": job.attempts},
+                after={"status": job.status, "attempt": retry_attempt, "stage": job.current_stage},
             )
             count += 1
         db.commit()

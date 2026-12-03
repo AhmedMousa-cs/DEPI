@@ -7,8 +7,10 @@ inside the write's transaction.
 """
 from __future__ import annotations
 
+import threading
 import uuid
-from typing import Annotated, Literal, TypedDict
+from contextlib import contextmanager
+from typing import Annotated, Iterator, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
@@ -22,6 +24,17 @@ from app.services import plan_approval, plan_versions as pvs
 
 PLAN_GRAPH_VERSION = "plan-1"
 OPENABLE_STATUSES = ("planning", "plan_review", "active")
+
+# Resumes of one graph thread must be serialized: without this, two requests can both pass the
+# "waiting_for_pm" check and the loser's state read can overwrite the winner's response. The
+# process lock covers threads in this worker; the PostgreSQL advisory lock covers worker processes.
+_RESUME_LOCKS: dict[str, threading.Lock] = {}
+_RESUME_LOCKS_GUARD = threading.Lock()
+
+
+def _thread_lock(thread_id: str) -> threading.Lock:
+    with _RESUME_LOCKS_GUARD:
+        return _RESUME_LOCKS.setdefault(thread_id, threading.Lock())
 
 
 class PlanGateError(Exception):
@@ -152,6 +165,7 @@ class PlanGate:
     """Service wrapper. Authorization (PM role) is the API layer's job."""
 
     def __init__(self, checkpointer, writer=None):
+        self._checkpointer = checkpointer
         self._graph = build_plan_graph(writer or DbPlanWriter()).compile(checkpointer=checkpointer)
 
     def _config(self, project_id: int, version: int) -> dict:
@@ -202,11 +216,40 @@ class PlanGate:
             self._config(project_id, version))
         return self.status(project_id, version)
 
+    @contextmanager
+    def _resume_lock(self, thread_id: str) -> Iterator[None]:
+        """Serialize resumes of one graph thread across this process and other workers."""
+        with _thread_lock(thread_id):
+            conn = getattr(self._checkpointer, "conn", None)
+            if conn is None:
+                yield
+                return
+            conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (thread_id,))
+            try:
+                yield
+            finally:
+                conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", (thread_id,))
+
     def _resume(self, project_id: int, version: int, payload: dict) -> dict:
-        if self.status(project_id, version)["state"] != "waiting_for_pm":
-            raise PlanGateNotWaiting(f"the plan gate of project {project_id} v{version} is not waiting for a decision")
-        self._graph.invoke(Command(resume=payload), self._config(project_id, version))
-        return self.status(project_id, version)
+        thread_id = make_plan_thread_id(project_id, version)
+        config = self._config(project_id, version)
+        with self._resume_lock(thread_id):
+            # Re-check under the lock: the other request may have consumed the interrupt while we waited.
+            if self.status(project_id, version)["state"] != "waiting_for_pm":
+                raise PlanGateNotWaiting(
+                    f"the plan gate of project {project_id} v{version} is not waiting for a decision")
+            out = self._graph.invoke(Command(resume=payload), config)
+            # The state label comes from the checkpoint (a refusal may keep the gate waiting), but the
+            # result must be this request's own invoke output, never another request's.
+            snap = self._graph.get_state(config)
+            values = dict(snap.values or {})
+            state = "waiting_for_pm" if snap.next else ("completed" if values else "not_started")
+            result = out.get("result") if isinstance(out, dict) else None
+            if result is None:
+                result = values.get("result")
+            run_id = out.get("run_id") if isinstance(out, dict) else None
+            return {"thread_id": thread_id, "state": state, "run_id": run_id or values.get("run_id"),
+                    "result": result}
 
     def approve(self, project_id: int, version: int, decided_by: int, comment: str = "",
                 acknowledge_warnings: bool = False, warnings_token: str | None = None) -> dict:

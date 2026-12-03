@@ -373,15 +373,37 @@ def ensure_can_replace_draft(db: Session, project_id: int) -> PlanVersion | None
     return draft
 
 
+def get_version_by_origin_key(db: Session, project_id: int, origin_key: str) -> PlanVersion | None:
+    return db.scalar(
+        select(PlanVersion).where(
+            PlanVersion.project_id == project_id,
+            PlanVersion.origin_key == origin_key,
+        )
+    )
+
+
 def create_draft_version(
-    db: Session, *, project_id: int, snapshot: dict, created_by: str, run_id: int | None = None
+    db: Session, *, project_id: int, snapshot: dict, created_by: str, run_id: int | None = None,
+    origin_key: str | None = None,
 ) -> PlanVersion:
-    """New draft = next version number. An older open draft is superseded. Never approved."""
+    """Create a new draft, or adopt the version already created by the same origin key."""
+    if origin_key is not None and (not origin_key.strip() or len(origin_key) > 160):
+        raise PlanVersionError("origin_key must contain 1..160 non-whitespace characters")
     project = db.scalar(select(Project).where(Project.id == project_id).with_for_update())
     if project is None:
         raise PlanVersionError("project not found")
+    if origin_key is not None:
+        existing = db.scalar(
+            select(PlanVersion)
+            .where(PlanVersion.project_id == project_id, PlanVersion.origin_key == origin_key)
+            .with_for_update()
+        )
+        if existing is not None:
+            return existing
     prev = latest_version(db, project_id)
     old_draft = ensure_can_replace_draft(db, project_id)
+    if origin_key is not None and old_draft is not None:
+        raise PlanVersionError(f"draft_pending: plan version {old_draft.version} belongs to another run")
     if old_draft is not None:
         old_draft.status = "superseded"
         db.execute(
@@ -400,6 +422,7 @@ def create_draft_version(
         diff_from_prev=diff_snapshots(prev.snapshot if prev else None, snapshot),
         created_by=created_by,
         run_id=run_id,
+        origin_key=origin_key,
     )
     db.add(pv)
     db.flush()

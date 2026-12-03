@@ -30,6 +30,7 @@ from app.services.plan_versions import (
     create_draft_version,
     current_approved,
     ensure_can_replace_draft,
+    get_version_by_origin_key,
     load_plan_inputs,
 )
 from app.services.scheduling import save_schedule_draft
@@ -96,15 +97,31 @@ def _parse_overrides(raw, task_ids: set[int], member_ids: set[int]) -> list[dict
 
 @register("agent3.schedule")
 def run_agent3_schedule(ctx: JobContext, params: dict) -> str:
+    return run_agent3_schedule_stage(ctx, params)
+
+
+def run_agent3_schedule_stage(
+    ctx: JobContext,
+    params: dict,
+    *,
+    enqueue_agent4_review: bool = True,
+) -> str:
     with SessionLocal() as db:
         job = db.get(Job, ctx.job_id)
         if job is None:
             raise PermanentJobError("job not found")
         project_id = job.project_id
+        origin_key = params.get("origin_key")
+        if origin_key:
+            existing = get_version_by_origin_key(db, project_id, origin_key)
+            if existing is not None:
+                return f"version:{existing.version};adopted:{existing.id}"[:255]
         try:
-            ensure_can_replace_draft(db, project_id)
+            pending = ensure_can_replace_draft(db, project_id)
         except PendingChangeDraft as exc:
             raise PermanentJobError(str(exc)) from None
+        if origin_key and pending is not None:
+            raise PermanentJobError(f"draft_pending: plan version {pending.version} belongs to another run")
         published = current_approved(db, project_id)
         inputs = load_plan_inputs(db, project_id)
         baseline = published.snapshot if published is not None else {}
@@ -140,8 +157,12 @@ def run_agent3_schedule(ctx: JobContext, params: dict) -> str:
     snapshot["fixed_dates"] = [fixed_dates[key] for key in sorted(fixed_dates)]
     with SessionLocal() as db:  # one transaction: schedule draft + plan version + audits
         try:
-            pv = create_draft_version(db, project_id=project_id, snapshot=snapshot, created_by=ACTOR)
+            pv = create_draft_version(
+                db, project_id=project_id, snapshot=snapshot, created_by=ACTOR, origin_key=origin_key
+            )
         except PendingChangeDraft as exc:
+            raise PermanentJobError(str(exc)) from None
+        except ValueError as exc:
             raise PermanentJobError(str(exc)) from None
         # The project lock held by draft creation prevents a publication between this
         # check and commit. Discard schedules computed from constraints that just changed.
@@ -186,12 +207,13 @@ def run_agent3_schedule(ctx: JobContext, params: dict) -> str:
         version = pv.version
         db.commit()
 
-    try:  # hand over to Agent 4 (one active review job per project at a time)
-        with SessionLocal() as db:
-            db.add(Job(project_id=project_id, type="agent4.review", params={"version": version},
-                       created_by=job.created_by))
-            db.commit()
-    except IntegrityError:
-        log.info("agent4.review already active for project %s", project_id)
+    if enqueue_agent4_review:
+        try:  # hand over to Agent 4 (one active review job per project at a time)
+            with SessionLocal() as db:
+                db.add(Job(project_id=project_id, type="agent4.review", params={"version": version},
+                           created_by=job.created_by))
+                db.commit()
+        except IntegrityError:
+            log.info("agent4.review already active for project %s", project_id)
     ctx.heartbeat(progress=100)
     return f"version:{version};tasks:{len(snapshot['tasks'])};draft:{draft.id};conflicts:{len(snapshot['conflicts'])}"[:255]

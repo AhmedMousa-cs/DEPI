@@ -38,8 +38,13 @@ def _load_sources(job_id: int) -> tuple[int, list[dict]]:
     return project_id, sources
 
 
-@register("agent1.extract")
-def run_agent1_extract(ctx: JobContext, params: dict) -> str:
+def run_agent1_extract_stage(
+    ctx: JobContext,
+    params: dict,
+    *,
+    open_scope_gate: bool = True,
+    analyze_coverage: bool = True,
+) -> str:
     project_id, sources = _load_sources(ctx.job_id)
     if not sources:
         raise PermanentJobError("project has no initial sources with text to extract from")
@@ -75,27 +80,34 @@ def run_agent1_extract(ctx: JobContext, params: dict) -> str:
             },
         )
         db.commit()
-    try:  # drafts are already saved; if this fails the PM can re-open the gate with POST /scope/open
-        with postgres_checkpointer() as saver:
-            ScopeGate(saver).open(project_id)
-    except Exception:  # noqa: BLE001
-        log.exception('could not open the scope gate for project %s', project_id)
+    if open_scope_gate:
+        try:  # drafts are already saved; if this fails the PM can re-open the gate with POST /scope/open
+            with postgres_checkpointer() as saver:
+                ScopeGate(saver).open(project_id)
+        except Exception:  # noqa: BLE001
+            log.exception('could not open the scope gate for project %s', project_id)
 
     # M4.1: the LLM coverage-gap analysis runs automatically after every successful extraction,
     # so the PM opens the Scope tab to an already-judged report. Best effort only: a failure here
     # never fails the extraction — the manual "Analyze with LLM" button remains the retry path.
-    try:
-        from app.services.coverage_gaps import run_llm_gap_analysis
+    if analyze_coverage:
+        try:
+            from app.services.coverage_gaps import run_llm_gap_analysis
 
-        with SessionLocal() as db:
-            report = run_llm_gap_analysis(db, project_id, job_id=ctx.job_id)
-            db.commit()
-        log.info(
-            "coverage analysis for project %s: covered=%s missing=%s",
-            project_id, report["covered_count"], report["missing_count"],
-        )
-    except Exception:  # noqa: BLE001
-        log.exception("automatic coverage analysis failed for project %s", project_id)
+            with SessionLocal() as db:
+                report = run_llm_gap_analysis(db, project_id, job_id=ctx.job_id)
+                db.commit()
+            log.info(
+                "coverage analysis for project %s: covered=%s missing=%s",
+                project_id, report["covered_count"], report["missing_count"],
+            )
+        except Exception:  # noqa: BLE001
+            log.exception("automatic coverage analysis failed for project %s", project_id)
 
     ctx.heartbeat(progress=100)
     return f"requirements_drafted:{len(created)}"[:255]
+
+
+@register("agent1.extract")
+def run_agent1_extract(ctx: JobContext, params: dict) -> str:
+    return run_agent1_extract_stage(ctx, params)

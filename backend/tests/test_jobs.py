@@ -10,10 +10,16 @@ from app.db.models import AgentRun, Job
 from app.db.session import SessionLocal
 from app.services.jobs import (
     HANDLERS,
+    JobContext,
+    JobNotWaiting,
+    ParkedJob,
     PermanentJobError,
     claim_next_job,
     process_one,
+    recover_resumable_jobs,
     recover_stale,
+    record_job_resume,
+    requeue_waiting_job,
     utcnow,
 )
 from helpers import assign_tl, audit_rows, client, make_project, pm_headers, tl_headers
@@ -174,6 +180,114 @@ def test_recover_stale_fails_when_attempts_exhausted():
     )
     assert recover_stale() == 1
     assert get_job(jid).status == "failed"
+
+
+def test_parked_job_waits_for_pm_and_reserves_active_slot(monkeypatch):
+    def park(ctx, params):
+        ctx.begin_stage("scope_wait")
+        return ParkedJob("scope approval")
+
+    monkeypatch.setitem(HANDLERS, "test.park", park)
+    pm = pm_headers()
+    pid = make_project(pm)["id"]
+    jid = add_job(pid, type="test.park")
+
+    assert process_one()
+    job = get_job(jid)
+    assert job.status == "waiting_for_pm"
+    assert job.result_ref == "scope approval"
+    assert job.current_stage == "scope_wait" and job.stage_attempts == 1
+    assert job.heartbeat_at is None
+    # Waiting PM jobs remain active for the existing (project, type) uniqueness rule.
+    second = client.post(f"/projects/{pid}/jobs", json={"type": "test.park"}, headers=pm)
+    assert second.status_code == 409
+
+
+def test_resume_record_survives_crash_before_requeue_and_worker_resumes(monkeypatch):
+    received = []
+
+    def park(ctx, params):
+        ctx.begin_stage("plan_wait")
+        return ParkedJob("plan approval")
+
+    def resume(ctx, params):
+        received.append(ctx.resume_payload)
+        ctx.begin_stage("finalize")
+        return "resumed"
+
+    monkeypatch.setitem(HANDLERS, "test.resume", park)
+    jid = add_job(new_project(), type="test.resume")
+    assert process_one() and get_job(jid).status == "waiting_for_pm"
+
+    payload = {"decision": "approved", "version": 3}
+    with SessionLocal() as db:
+        assert record_job_resume(db, jid, payload)
+        db.commit()  # simulates a crash before the separate queue transition
+
+    assert recover_stale() == 0  # waiting jobs are not stale-worker recoveries
+    assert recover_resumable_jobs() == 1
+    assert get_job(jid).status == "queued"
+
+    monkeypatch.setitem(HANDLERS, "test.resume", resume)
+    assert process_one()
+    job = get_job(jid)
+    assert job.status == "done" and job.result_ref == "resumed"
+    assert job.resume_payload is None
+    assert received == [payload]
+    assert job.current_stage == "finalize" and job.stage_attempts == 1
+
+
+def test_requeue_requires_a_persisted_resume_and_is_idempotent():
+    jid = add_job(new_project())
+    set_job(jid, status="waiting_for_pm")
+    with SessionLocal() as db:
+        with pytest.raises(JobNotWaiting):
+            requeue_waiting_job(db, jid)
+        db.rollback()
+    with SessionLocal() as db:
+        record_job_resume(db, jid, {"decision": "approved"})
+        assert requeue_waiting_job(db, jid)
+        db.commit()
+    with SessionLocal() as db:
+        assert not requeue_waiting_job(db, jid)
+
+
+def test_stage_retry_budget_and_deadline_are_per_stage(monkeypatch):
+    monkeypatch.setattr(settings, "job_max_retries", 1)
+    monkeypatch.setattr(settings, "job_backoff_seconds", 0)
+    seen_attempts = []
+
+    def fail_stage(ctx, params):
+        seen_attempts.append(ctx.begin_stage("scheduling"))
+        raise RuntimeError("retry stage")
+
+    monkeypatch.setitem(HANDLERS, "test.stage-retry", fail_stage)
+    jid = add_job(new_project(), type="test.stage-retry")
+    assert process_one()
+    assert get_job(jid).status == "queued"
+    set_job(jid, available_at=utcnow() - timedelta(seconds=1))
+    assert process_one()
+    job = get_job(jid)
+    assert job.status == "failed"
+    assert job.attempts == 2 and job.stage_attempts == 2
+    assert seen_attempts == [1, 2]
+
+    deadlines = []
+
+    def advance(ctx, params):
+        ctx.begin_stage("extraction")
+        deadlines.append(ctx.deadline)
+        ctx.begin_stage("risk")
+        deadlines.append(ctx.deadline)
+        return "advanced"
+
+    monkeypatch.setitem(HANDLERS, "test.stage-change", advance)
+    next_id = add_job(new_project(), type="test.stage-change")
+    assert process_one()
+    next_job = get_job(next_id)
+    assert next_job.status == "done"
+    assert next_job.current_stage == "risk" and next_job.stage_attempts == 1
+    assert deadlines[1] >= deadlines[0]
 
 
 # ---------- API ----------

@@ -235,7 +235,9 @@ def self_correcting_call(requirements: list[dict], *, passes: int = MAX_PASSES):
 
 # Batching limits the size of each generated planning document.
 BATCH_REQUIREMENTS = 3
-BATCH_CORRECTION_PASSES = 2
+BATCH_CORRECTION_PASSES = 1
+BATCH_OUTPUT_TOKENS = 8192
+RECONCILIATION_OUTPUT_TOKENS = 1024
 
 
 class _DependencyEdge(BaseModel):
@@ -361,7 +363,7 @@ def _reconcile_dependencies(
         messages=messages,
         schema=_DependencyReconciliation,
         max_attempts=1,
-        max_tokens=max_tokens,
+        max_tokens=min(max_tokens, RECONCILIATION_OUTPUT_TOKENS),
     )
     try:
         parsed = unwrap_parsed(result, _DependencyReconciliation)
@@ -497,7 +499,10 @@ def generate_plan(
     )
 
     reserve_input = batch_input_reserve + reconciliation_input_reserve
-    reserve_output = total_calls * output_limit
+    reserve_output = (
+        len(batches) * per_batch_calls * BATCH_OUTPUT_TOKENS
+        + RECONCILIATION_OUTPUT_TOKENS
+    )
 
     loop_state: dict[str, list[str]] = {"soft": []}
 

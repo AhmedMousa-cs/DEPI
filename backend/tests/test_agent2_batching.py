@@ -195,6 +195,80 @@ def test_generate_plan_aggregates_batch_and_reconciliation_usage(monkeypatch):
     )
 
 
+def test_reservation_for_a_real_size_plan_fits_the_job_budget(monkeypatch):
+    requirements = [
+        {"id": i, "type": "functional", "text": f"Approved requirement number {i}", "priority": "medium"}
+        for i in range(1, 20)
+    ]
+    captured = {}
+
+    def fake_run_structured(**kwargs):
+        captured["reserve_input_tokens"] = kwargs["reserve_input_tokens"]
+        captured["reserve_output_tokens"] = kwargs["reserve_output_tokens"]
+        return SimpleNamespace(parsed=make_plan(requirements), run_id=123)
+
+    monkeypatch.setattr(agent2, "run_structured", fake_run_structured)
+
+    agent2.generate_plan(project_id=1, requirements=requirements)
+
+    reserved = captured["reserve_input_tokens"] + captured["reserve_output_tokens"]
+    assert reserved <= agent2.settings.max_tokens_per_job
+    assert reserved > 30_000  # still covers every batch and the reconciliation call
+
+
+def test_batch_is_retried_when_a_requirement_has_no_story(monkeypatch):
+    requirements = [
+        {"id": 1, "type": "functional", "text": "Users can book appointments", "priority": "medium"},
+        {"id": 2, "type": "functional", "text": "Users can cancel appointments", "priority": "medium"},
+        {"id": 3, "type": "functional", "text": "Users can reschedule appointments", "priority": "medium"},
+    ]
+    complete = make_plan(requirements)
+    incomplete = make_plan(requirements[:2])
+    reconciliation = agent2._DependencyReconciliation(edges=[])
+    planning_calls = {"count": 0}
+
+    def fake_structured_call(**kwargs):
+        if kwargs["schema"] is PlanningOutput:
+            planning_calls["count"] += 1
+            plan = incomplete if planning_calls["count"] == 1 else complete
+            return SimpleNamespace(
+                parsed=plan,
+                value=plan,
+                raw_text=plan.model_dump_json(),
+                usage=SimpleNamespace(input_tokens=10, output_tokens=5),
+                attempts=1,
+            )
+
+        if kwargs["schema"] is agent2._DependencyReconciliation:
+            return SimpleNamespace(
+                parsed=reconciliation,
+                value=reconciliation,
+                raw_text="{}",
+                usage=SimpleNamespace(input_tokens=3, output_tokens=1),
+                attempts=1,
+            )
+
+        raise AssertionError(f"Unexpected schema: {kwargs['schema']}")
+
+    def fake_run_structured(**kwargs):
+        result = kwargs["call"](
+            model=object(),
+            messages=kwargs["messages"],
+            schema=kwargs["schema"],
+            max_attempts=kwargs["max_attempts"],
+            max_tokens=agent2.settings.llm_max_output_tokens,
+        )
+        return SimpleNamespace(parsed=result.parsed, run_id=123)
+
+    monkeypatch.setattr(agent2, "structured_call", fake_structured_call)
+    monkeypatch.setattr(agent2, "run_structured", fake_run_structured)
+
+    result = agent2.generate_plan(project_id=1, requirements=requirements)
+
+    assert planning_calls["count"] == 2
+    assert [story.requirement_id for story in result.parsed.stories] == [1, 2, 3]
+
+
 def test_reconciliation_rejects_unknown_task_reference(monkeypatch):
     tasks = [
         {

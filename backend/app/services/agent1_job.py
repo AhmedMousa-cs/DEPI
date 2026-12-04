@@ -19,15 +19,16 @@ from app.services.requirements import save_draft_requirements
 log = logging.getLogger("nexus.agent1_job")
 
 
-def _load_sources(job_id: int) -> tuple[int, list[dict]]:
+def _load_sources(job_id: int, *, include_execution: bool = False) -> tuple[int, list[dict]]:
     with SessionLocal() as db:
         job = db.get(Job, job_id)
         if job is None:
             raise PermanentJobError("job not found")
         project_id = job.project_id
+        phases = ("initial", "execution") if include_execution else ("initial",)
         rows = db.scalars(
             select(Source)
-            .where(Source.project_id == project_id, Source.phase == "initial")
+            .where(Source.project_id == project_id, Source.phase.in_(phases))
             .order_by(Source.id)
         )
         sources = [
@@ -45,7 +46,9 @@ def run_agent1_extract_stage(
     open_scope_gate: bool = True,
     analyze_coverage: bool = True,
 ) -> str:
-    project_id, sources = _load_sources(ctx.job_id)
+    project_id, sources = _load_sources(
+        ctx.job_id, include_execution=params.get("mode") == "rebuild"
+    )
     if not sources:
         raise PermanentJobError("project has no initial sources with text to extract from")
     ctx.heartbeat(progress=5)

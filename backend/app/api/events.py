@@ -6,12 +6,14 @@ from sqlalchemy.orm import Session
 
 from app.api.common import get_project_or_404
 from app.auth.dependencies import require_project_access, require_role
-from app.db.models import ExecutionEvent, Notification, Task, User
+from app.db.models import ExecutionEvent, Notification, Project, Task, User
 from app.db.session import get_db
 from app.schemas.changes import ChangeRequestOut
 from app.schemas.events import ExecutionEventCreate, ExecutionEventOut
 from app.services.changes import ChangeError, propose_task_change
 from app.services.event_interpreter import interpret_execution_event
+from app.services.plan_versions import current_approved
+from app.services.stale_markers import add_stale_marker, event_stale_stage
 from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["events"])
@@ -76,6 +78,13 @@ def create_event(
             body=event.raw_text[:200],
             link_tab="decisions",
         ))
+
+    project = db.get(Project, project_id)
+    if project and project.status == "active" and current_approved(db, project_id):
+        stage = event_stale_stage(category=event.category, event_type=event.event_type,
+                                  severity=event.severity)
+        add_stale_marker(db, project_id=project_id, stage=stage,
+                         reason=f"Execution event {event.id}: {event.summary}")
 
     db.commit()
     db.refresh(event)

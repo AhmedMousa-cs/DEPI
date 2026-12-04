@@ -16,7 +16,13 @@ from app.services.agent2_job import run_agent2_plan_stage
 from app.services.agent3_job import run_agent3_schedule_stage
 from app.services.agent4_job import run_agent4_review_stage
 from app.services.jobs import JobContext, JobNotWaiting, ParkedJob, PermanentJobError
-from app.services.plan_versions import current_draft, get_version
+from app.services.plan_versions import (
+    current_approved,
+    current_draft,
+    create_draft_version,
+    diff_snapshots,
+    get_version,
+)
 from app.services.scope import requirement_counts
 from app.orchestrator.unified_state import ORCHESTRATOR_GRAPH_VERSION, OrchestratorState
 
@@ -198,13 +204,31 @@ def build_orchestrator_graph(ctx: JobContext, params: dict | None = None) -> Sta
     def risk(state: OrchestratorState) -> dict:
         ctx.begin_stage("risk")
         with SessionLocal() as db:
-            pv = db.get(PlanVersion, state.get("plan_version_id"))
+            version_id = state.get("plan_version_id")
+            if version_id is None and state.get("mode") == "rebuild":
+                approved = current_approved(db, state["project_id"])
+                if approved is None:
+                    raise PermanentJobError("an approved plan is required to rebuild from risk")
+                origin_key = f"orch:{state['run_id']}:{state['cycle']}:risk-baseline"
+                pv = db.scalar(select(PlanVersion).where(
+                    PlanVersion.project_id == state["project_id"], PlanVersion.origin_key == origin_key
+                ))
+                if pv is None:
+                    pv = create_draft_version(
+                        db, project_id=state["project_id"], snapshot=approved.snapshot,
+                        created_by="orchestrator", origin_key=origin_key,
+                    )
+                    pv.base_version = approved.version
+                    pv.diff_from_prev = diff_snapshots(approved.snapshot, approved.snapshot)
+                db.commit()
+                version_id = pv.id
+            pv = db.get(PlanVersion, version_id)
             if pv is None or pv.project_id != state["project_id"]:
                 raise PermanentJobError("orchestrator plan version not found")
             version = pv.version
         stage_params = {**job_params, "version": version}
         run_agent4_review_stage(ctx, stage_params, open_plan_gate=False)
-        return {"stage": "risk"}
+        return {"stage": "risk", "plan_version_id": version_id}
 
     def plan_open(state: OrchestratorState) -> dict:
         ctx.begin_stage("plan_gate")

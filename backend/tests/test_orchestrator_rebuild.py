@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 import app.services.job_handlers  # noqa: F401
 from app.db.models import Job, PlanVersion, Project, StaleMarker, Task
 from app.db.session import SessionLocal
+from app.orchestrator.checkpoints import postgres_checkpointer
 from app.orchestrator import unified_graph
 from app.services import agent3_job
 from app.services.jobs import process_one
@@ -14,10 +15,22 @@ from app.services.plan_versions import create_draft_version
 from helpers import client, make_project, pm_headers
 from plan_helpers import build_draft_snapshot, seed_plan_data
 
+_PROJECT_IDS = []
+
+
+@pytest.fixture(autouse=True)
+def _delete_test_threads_after_each_case():
+    _PROJECT_IDS.clear()
+    yield
+    with postgres_checkpointer() as saver:
+        for project_id in _PROJECT_IDS:
+            saver.delete_thread(f"project:{project_id}")
+
 
 def _active_project_with_plan():
     pm = pm_headers()
     project_id = make_project(pm)["id"]
+    _PROJECT_IDS.append(project_id)
     seed = seed_plan_data(project_id)
     _inputs, baseline = build_draft_snapshot(project_id, start=date(2026, 11, 16))
     with SessionLocal() as db:

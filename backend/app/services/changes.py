@@ -274,6 +274,8 @@ def _stage_change(db: Session, project: Project, cr: ChangeRequest, pm) -> dict:
             raise
         raise ChangeError("change_inputs_busy", "Plan inputs are being updated. Try accepting the change again.", 409) from exc
     before = task_change_baseline(task)
+    if cr.kind == "supervisor_task_update" and (task.is_locked or task.locked_by_pm):
+        raise ChangeError("task_locked", "PM-locked tasks cannot be changed by a supervisor recommendation.", 409)
     if before != cr.payload.get("before"):
         raise ChangeError("change_inputs_changed", "The task changed since this request was proposed. Propose it again.", 409)
     after = cr.payload["after"]

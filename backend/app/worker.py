@@ -7,6 +7,7 @@ import app.services.job_handlers  # noqa: F401  (registers handlers)
 from app.config import settings
 from app.orchestrator.checkpoints import initialize_postgres_checkpoints
 from app.services.jobs import process_one, recover_resumable_jobs, recover_stale
+from app.supervisor.recommend import run_supervisor_cycle
 
 log = logging.getLogger("nexus.worker")
 _stop = False
@@ -27,6 +28,7 @@ def main() -> None:
     initialize_postgres_checkpoints()
     log.info("worker started")
     last_recovery = 0.0
+    last_supervisor = 0.0
     while not _stop:
         did_work = False
         try:
@@ -35,6 +37,9 @@ def main() -> None:
                 last_recovery = time.monotonic()
                 if n:
                     log.warning("recovered %d stale job(s)", n)
+            if time.monotonic() - last_supervisor >= settings.supervisor_interval_minutes * 60:
+                last_supervisor = time.monotonic()
+                run_supervisor_cycle()
             did_work = process_one()
         except Exception:  # noqa: BLE001  (never let the loop die)
             log.exception("worker loop error")

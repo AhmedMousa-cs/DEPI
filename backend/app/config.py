@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     job_stale_seconds: int = 120
     job_recovery_interval_seconds: int = 30
     worker_poll_seconds: float = 2.0
+    supervisor_interval_minutes: int = Field(default=60, ge=1)
 
     # LLM (provider-neutral; Groq through the OpenAI-compatible API)
     llm_provider: str = "groq"

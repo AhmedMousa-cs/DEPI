@@ -9,7 +9,7 @@ from pypdf import PdfReader
 from sqlalchemy import select
 
 from app.api import plan as plan_api
-from app.db.models import ChangeRequest, Risk, ScheduleDraft, Task
+from app.db.models import ChangeRequest, PlanVersion, Risk, ScheduleDraft, Task, User
 from app.db.session import SessionLocal
 from app.services import changes, plan_approval
 from app.services.jobs import process_one
@@ -126,6 +126,86 @@ def test_accepted_change_publishes_only_through_plan_review(monkeypatch):
     assert approve(pm, pid, later_version).status_code == 200
     assert version_row(pid, version).status == "superseded"
     assert client.get(f"/projects/{pid}/changes", headers=pm).json()[0]["publication_status"] == "published"
+
+
+def test_supervisor_approved_change_waits_for_change_and_plan_approval(monkeypatch):
+    from types import SimpleNamespace
+    from app.supervisor import recommend as supervisor
+
+    pm, pid, data, initial_version = _published_baseline(monkeypatch)
+    tid, locked_tid = data["task_ids"]
+    with SessionLocal() as s:
+        task = s.get(Task, tid)
+        task.locked_by_pm = False
+        task.is_locked = False
+        s.commit()
+
+    monkeypatch.setattr(supervisor, "project_facts", lambda db, user, today=None: [{
+        "id": pid, "name": "project", "status": "active", "end_date": "2000-01-01",
+        "risks": [], "blockers": [], "members": [], "milestones": [], "tasks": [],
+    }])
+    monkeypatch.setattr(supervisor, "run_structured", lambda **kwargs: SimpleNamespace(
+        parsed=supervisor._WordingList(recommendations=[{"reason": "Late", "impact": "Date slips"}])
+    ))
+    item = client.get("/supervisor/recommendations", headers=pm).json()["recommendations"][0]
+    decision = client.post(f"/supervisor/projects/{pid}/recommendations/decision",
+                           json={"recommendation": item, "decision": "approve"}, headers=pm).json()
+    before = version_row(pid, initial_version).snapshot
+    proposal_body = {"task_id": tid, "title": "Updated task title",
+                     "reason": "Adjust delivery after supervisor recommendation"}
+    proposed = client.post(f"/supervisor/projects/{pid}/decisions/{decision['id']}/proposed_changes",
+                           json=proposal_body, headers=pm)
+    assert proposed.status_code == 201, proposed.text
+    repeated = client.post(f"/supervisor/projects/{pid}/decisions/{decision['id']}/proposed_changes",
+                           json=proposal_body, headers=pm)
+    assert repeated.status_code == 201 and repeated.json()["id"] == proposed.json()["id"]
+    with SessionLocal() as s:
+        assert s.get(Task, tid).title == "Build reports page"
+        assert version_row(pid, initial_version).snapshot == before
+
+    # A PM-locked task is never accepted as the target of a supervisor proposal.
+    with SessionLocal() as s:
+        locked = s.get(Task, locked_tid)
+        locked.locked_by_pm = True
+        s.commit()
+    from app.services.decisions import record_pm_decision
+    with SessionLocal() as s:
+        pm_id = s.scalar(select(User.id).where(User.role == "PM").order_by(User.id))
+        locked_decision = record_pm_decision(s, pid, "lock check", "test", "approve",
+            options=[{"evidence": {"project_id": pid}}], created_by=pm_id)
+        locked_decision_id = locked_decision.id
+    locked_response = client.post(f"/supervisor/projects/{pid}/decisions/{locked_decision_id}/proposed_changes",
+        json={"task_id": locked_tid, "estimate_hours": 20,
+              "reason": "Try changing a PM locked task"}, headers=pm)
+    assert locked_response.status_code == 409
+
+    accepted = _decide(pid, proposed.json()["id"])
+    assert accepted.status_code == 200
+    draft_version = accepted.json()["plan_version"]
+    assert version_row(pid, draft_version).status == "draft"
+    with SessionLocal() as s:
+        assert s.get(Task, tid).title == "Build reports page"
+        s.get(Task, locked_tid).locked_by_pm = False
+        s.commit()
+    with SessionLocal() as s:
+        pm_id = s.scalar(select(User.id).where(User.role == "PM").order_by(User.id))
+        second_decision = record_pm_decision(s, pid, "second", "test", "approve",
+            options=[{"evidence": {"project_id": pid}}], created_by=pm_id)
+        second_id = second_decision.id
+    second_proposal = client.post(f"/supervisor/projects/{pid}/decisions/{second_id}/proposed_changes",
+        json={"task_id": locked_tid, "estimate_hours": 20,
+              "reason": "Adjust estimate from supervisor recommendation"}, headers=pm)
+    assert second_proposal.status_code == 201, second_proposal.text
+    assert _decide(pid, second_proposal.json()["id"]).status_code == 409
+    assert _decide(pid, proposed.json()["id"]).status_code == 409
+    with SessionLocal() as s:
+        assert s.query(PlanVersion).filter_by(project_id=pid, status="draft").count() == 1
+    detail = _review_change_plan(pm, pid, draft_version)
+    assert approve(pm, pid, draft_version, acknowledge_warnings=bool(detail["warnings"]),
+                   warnings_token=detail["warnings_token"]).status_code == 200
+    with SessionLocal() as s:
+        assert s.get(Task, tid).title == "Updated task title"
+        assert s.get(Task, locked_tid).title == "Test reports page"
 
 
 @pytest.mark.parametrize("legacy_preview", [False, True])

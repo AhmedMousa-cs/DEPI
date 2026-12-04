@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.common import get_project_or_404
 from app.auth.dependencies import require_role
 from app.audit import write_audit
-from app.db.models import Project, User
+from app.db.models import Job, Project, User
 from app.db.session import get_db
 from app.orchestrator.checkpoints import postgres_checkpointer
 from app.orchestrator.scope_gate import GateNotAllowed, GateNotWaiting, ScopeGate
@@ -29,6 +29,29 @@ class ApproveBody(BaseModel):
     comment: str = Field(default="", max_length=2000)
 
 
+def _orchestrator_owns_project(db: Session, project_id: int) -> bool:
+    """True when this project was started by the unified orchestrator at least once.
+
+    Such a project stores its scope gate in the orchestrator graph thread, so the legacy
+    ScopeGate must never be touched for it (the legacy thread was never opened).
+    """
+    return db.scalar(
+        select(Job.id).where(
+            Job.project_id == project_id,
+            Job.type == "orchestrator.run",
+        ).limit(1)
+    ) is not None
+
+
+def _orchestrator_not_at_gate() -> HTTPException:
+    return HTTPException(409, {
+        "code": "orchestrator_not_at_scope_gate",
+        "message": "This project runs through the unified orchestrator. Its extraction stage "
+                   "has not reached the scope gate yet (or already passed it). "
+                   "Refresh and try again shortly.",
+    })
+
+
 def _payload(db: Session, project: Project, gate: dict) -> dict:
     db.refresh(project)
     return {
@@ -49,6 +72,10 @@ def scope_status(project_id: int, db: Session = Depends(get_db), user: User = De
         return _payload(db, project, {
             "state": thread["state"], "run_id": thread.get("run_id"), "result": None,
         })
+    if _orchestrator_owns_project(db, project_id):
+        # Orchestrator-owned: no scope gate parked right now means extraction has not
+        # reached it yet (or it already passed). Never read the legacy gate thread.
+        return _payload(db, project, {"state": "not_started", "run_id": None, "result": None})
     with postgres_checkpointer() as saver:
         gate = ScopeGate(saver).status(project_id)
     return _payload(db, project, gate)
@@ -67,6 +94,8 @@ def open_scope_gate(project_id: int, db: Session = Depends(get_db), user: User =
         return _payload(db, project, {
             "state": thread["state"], "run_id": thread.get("run_id"), "result": None,
         })
+    if _orchestrator_owns_project(db, project_id):
+        raise _orchestrator_not_at_gate()
     with postgres_checkpointer() as saver:
         try:
             gate = ScopeGate(saver).open(project_id)
@@ -117,6 +146,8 @@ def approve_scope(project_id: int, body: ApproveBody, db: Session = Depends(get_
     active = active_orchestrator_job(db, project_id, "scope_gate")
     if active is not None and active.resume_payload is not None:
         raise HTTPException(409, {"code": "scope_already_approved", "message": "The scope is already approved."})
+    if _orchestrator_owns_project(db, project_id):
+        raise _orchestrator_not_at_gate()
     with postgres_checkpointer() as saver:
         try:
             gate = ScopeGate(saver).approve(project_id, user.id, body.comment)

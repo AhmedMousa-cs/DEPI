@@ -714,9 +714,21 @@ function overviewView() {
 
 async function refreshOrchestrator(context = projectContext) {
   if (!isCurrentProject(context)) return;
+  const previousGateKind = state.orchestrator?.gate?.kind;
   try { state.orchestrator = await api(`/projects/${context.id}/orchestrator`); state.orchestratorError = null; }
   catch (e) { if (e.message === "unauthorized") return; state.orchestratorError = e.message; }
-  if (isCurrentProject(context) && state.page === "project") render();
+  if (!isCurrentProject(context)) return;
+
+  // The orchestrator polls every 3s; keep the open review tab in sync when a gate
+  // opens in the background instead of waiting for a manual refresh.
+  const newGateKind = state.orchestrator?.gate?.kind;
+  const gateJustOpened = newGateKind && newGateKind !== previousGateKind;
+  if (gateJustOpened || (newGateKind && state.tab === "scope" && newGateKind === "scope_approval")) {
+    if (state.tab === "scope") await reloadScope(context).catch(() => {});
+    if (state.tab === "plan") await reloadPlan(context).catch(() => {});
+    if (state.tab === "planreview") await reloadPlanReview(false, context).catch(() => {});
+  }
+  if (state.page === "project") render();
 }
 function orchestratorPanel() {
   const o = state.orchestrator || {}, j = o.job, gate = o.gate;

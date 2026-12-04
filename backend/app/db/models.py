@@ -201,6 +201,10 @@ class Job(Base):
 
     resume_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    # Fencing token: the worker that claimed this job must present the same value on
+    # every write. recover_stale() clears it so an old attempt cannot settle the job.
+    lease_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
     result_ref: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,

@@ -607,6 +607,13 @@ class ExecutionEvent(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    # A blocker event stays "open" until the target task leaves the blocked state.
+    # resolved_at IS NULL is the single source of truth for open blockers.
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    resolved_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
 
 class ProjectMilestone(Base):
     __tablename__ = "project_milestones"

@@ -247,6 +247,50 @@ def portfolio_resources(db: Session, user) -> dict:
     }
 
 
+def cross_project_overload_from_rows(rows: list[dict]) -> list[dict]:
+    """Aggregate a person's weekly hours across ALL projects, not one project at a time.
+
+    Two rows for the same normalized name in two different projects can each sit below
+    100% utilization while their total exceeds the person's weekly capacity. That total
+    is the number the supervisor's ``person_overloaded`` rule must see.
+    """
+    by_name: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        key = " ".join((row.get("name") or "").lower().split())
+        if key:
+            by_name[key].append(row)
+
+    overloaded: list[dict] = []
+    for group in by_name.values():
+        # One member row per project is enough; duplicate rows in the same project
+        # still count toward the total hours below.
+        per_project: dict[int, dict] = {}
+        for row in group:
+            per_project.setdefault(row["project_id"], row)
+        if len(per_project) < 2:
+            continue
+        total_hours = sum(float(row["hours_per_week"]) for row in group)
+        capacity = max(float(row["capacity_hours_per_week"]) for row in group)
+        if capacity <= 0 or total_hours <= capacity:
+            continue
+        project_ids = list(per_project)
+        overloaded.append({
+            "name": group[0]["name"],
+            "member_ids": [per_project[pid]["member_id"] for pid in project_ids],
+            "projects": [per_project[pid]["project_name"] for pid in project_ids],
+            "project_ids": project_ids,
+            "total_hours_per_week": round(total_hours, 1),
+            "capacity_hours_per_week": round(capacity, 1),
+            "overallocated": True,
+        })
+    return overloaded
+
+
+def cross_project_overload(db: Session, user) -> list[dict]:
+    """Cross-project overload for every person visible to this user."""
+    return cross_project_overload_from_rows(portfolio_resources(db, user)["members"])
+
+
 # --------------------------------------------------------------------------- risks
 
 

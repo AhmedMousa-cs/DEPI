@@ -259,6 +259,20 @@ A second `POST /projects/{id}/scope/approve` (double click, or accept-all after 
 - **Schema and verification:** migration `e6f7a8b9c0d1` adds plan origin keys and stale markers; `e7f8a9b0c1d2` adds per-stage job resume fields. Full suite passed on `nexus_test` with 701 tests and 2 warnings.
 - **Known limitation:** stale markers require a PM-started rebuild, and no frontend orchestration controls are implemented yet. The existing selective rebuild/decision flow remains separate.
 
+### ADR-030: Supervisor recommendations have no separate edit-and-accept endpoint
+
+**Status:** Accepted limitation
+
+The Supervisor disposition endpoint (`POST /supervisor/projects/{id}/recommendations/decision`) records `approve|reject|modify|request_info|defer` without touching tasks or plan versions, preserving the rule that the supervisor only recommends. Applying an approved disposition goes through the one existing change pipeline: `POST /supervisor/projects/{id}/decisions/{decision_id}/proposed_changes` creates a normal `change_requests` row, and `POST /projects/{id}/changes/{change_id}/decision` accepts it (including `edit_accept` with `edits`). There is deliberately no supervisor-specific edit-and-accept endpoint; a PM who wants to change a supervisor proposal first edits it in the Changes tab, where the stored diff, deterministic impact and Plan Review gate already apply. Consequence: one change pipeline and one approval gate remain authoritative, at the cost of one extra screen when editing a supervisor proposal before accepting it.
+
+### ADR-031: Supervisor facts reflect live state — resolved blockers and cross-project load
+
+**Status:** Approved
+
+- **Blockers are resolved by state, not by a separate endpoint.** `execution_events` gains `resolved_at` / `resolved_by` (migration `a9c4e2f7b1d3`). When the PM moves a task out of `blocked` via `PATCH /projects/{id}/tasks/{id}/progress`, the open `blocker` / `blocker_note` events for that task are closed with the PM's email. The event rows are kept for history; `project_facts()` reads only `resolved_at IS NULL`, so `stale_blocker` stops firing once the blocker is actually solved. A partial index on `(project_id, target_task_id)` for unresolved blocker events keeps the lookup cheap.
+- **Overload is measured across projects, not per project.** `person_overloaded` previously saw each project's utilization separately, so a person at 60% in one project and 70% in another never alerted. `cross_project_overload_from_rows()` in `portfolio.py` groups resource rows by normalized person name and flags a person when their summed weekly hours exceed their capacity; `project_facts()` marks every membership row of that person as overallocated so the existing rule fires.
+- **Tests:** `test_blocker_resolution.py` proves the alert appears while blocked and disappears after the transition, and that unrelated progress updates resolve nothing. `test_supervisor_cross_project.py` proves two sub-capacity projects combine into one overload alert.
+
 ## Decision Log
 
 | Date | Decision | Reason |
@@ -284,3 +298,4 @@ A second `POST /projects/{id}/scope/approve` (double click, or accept-all after 
 | 2026-12-02 | Execution updates, selective rebuild and computed decision options all publish through Plan Review (ADR-027) | Execution drift must feed the PM's decision without giving an agent a write path; one gate and one draft at a time keeps before/after auditable |
 | 2026-12-03 | Re-approving an approved scope returns 409 `scope_already_approved`; accept-all skips the approve call when the gate is completed (ADR-028) | A repeated action must not stop the one-click chain or write a duplicate audit row |
 | 2026-12-04 | Unified agent orchestration uses persisted PM gates; stale markers require an explicit PM rebuild (ADR-029) | One resumable job connects the agent stages while the existing approval path remains the only publisher |
+| 2026-12-04 | Blocker events are resolved by the task leaving `blocked`; supervisor reads only unresolved blockers, and overload is aggregated across projects (ADR-031) | A hardcoded `open` status produced permanent false `stale_blocker` recommendations after the blocker was solved, and per-project utilization hid people over capacity across two projects |

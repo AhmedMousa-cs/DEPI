@@ -22,7 +22,9 @@ class Settings(BaseSettings):
     job_max_retries: int = 2
     job_backoff_seconds: float = 5.0
     job_timeout_seconds: int = 600
-    job_stale_seconds: int = 120
+    # Slow LLM retries can exceed two minutes; a too-eager stale cutoff re-queues live
+    # jobs. Fencing makes the extra headroom safe (old workers can no longer settle).
+    job_stale_seconds: int = 300
     job_recovery_interval_seconds: int = 30
     worker_poll_seconds: float = 2.0
     supervisor_interval_minutes: int = Field(default=60, ge=1)

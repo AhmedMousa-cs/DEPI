@@ -1,5 +1,6 @@
 """PostgreSQL job queue: claim with SKIP LOCKED, retry with backoff, recover stale jobs."""
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -38,6 +39,7 @@ def utcnow() -> datetime:
 class JobContext:
     job_id: int
     deadline: datetime
+    lease_id: str | None = None
     resume_payload: dict | None = None
     current_stage: str | None = None
     stage_attempts: int = 0
@@ -47,9 +49,12 @@ class JobContext:
         if progress is not None:
             values["progress"] = max(0, min(100, int(progress)))
         with SessionLocal() as db:
+            # The lease guard makes a stale worker's heartbeat a silent no-op once the
+            # job has been recovered and claimed by someone else.
             db.execute(
                 update(Job)
-                .where(Job.id == self.job_id, Job.status == "running")
+                .where(Job.id == self.job_id, Job.status == "running",
+                       Job.lease_id == self.lease_id)
                 .values(**values)
             )
             db.commit()
@@ -66,8 +71,10 @@ class JobContext:
             raise ValueError("stage must contain 1..50 non-whitespace characters")
         with SessionLocal() as db:
             job = db.scalar(select(Job).where(Job.id == self.job_id).with_for_update())
-            if job is None or job.status != "running":
-                raise RuntimeError("cannot begin a stage for a job that is not running")
+            if job is None or job.status != "running" or job.lease_id != self.lease_id:
+                raise RuntimeError(
+                    "cannot begin a stage: job is not running under this worker's lease"
+                )
             if job.current_stage == stage:
                 job.stage_attempts += 1
             else:
@@ -123,12 +130,13 @@ def claim_next_job(db) -> Job | None:
     now = utcnow()
     job.status = "running"
     job.attempts += 1
+    job.lease_id = str(uuid.uuid4())
     job.started_at = now
     job.heartbeat_at = now
     job.error = None
     write_audit(
         db, WORKER_ACTOR, "job.start", "job", job.id,
-        after={"type": job.type, "attempt": job.attempts},
+        after={"type": job.type, "attempt": job.attempts, "lease_id": job.lease_id},
     )
     db.commit()
     return job
@@ -197,11 +205,11 @@ def recover_resumable_jobs() -> int:
     return count
 
 
-def _settle_done(job_id: int, result_ref: str | None) -> None:
+def _settle_done(job_id: int, result_ref: str | None, lease_id: str | None) -> None:
     with SessionLocal() as db:
         job = db.get(Job, job_id, with_for_update=True)
-        if job is None or job.status != "running":
-            return  # cancelled or recovered meanwhile
+        if job is None or job.status != "running" or job.lease_id != lease_id:
+            return  # cancelled, recovered meanwhile, or claimed by another worker
         job.status = "done"
         job.progress = 100
         job.result_ref = result_ref
@@ -211,10 +219,10 @@ def _settle_done(job_id: int, result_ref: str | None) -> None:
         db.commit()
 
 
-def _settle_parked(job_id: int, parked: ParkedJob) -> None:
+def _settle_parked(job_id: int, parked: ParkedJob, lease_id: str | None) -> None:
     with SessionLocal() as db:
         job = db.get(Job, job_id, with_for_update=True)
-        if job is None or job.status != "running":
+        if job is None or job.status != "running" or job.lease_id != lease_id:
             return
         job.status = "waiting_for_pm"
         job.result_ref = parked.result_ref
@@ -225,10 +233,10 @@ def _settle_parked(job_id: int, parked: ParkedJob) -> None:
         db.commit()
 
 
-def _settle_failure(job_id: int, exc: Exception, retryable: bool) -> None:
+def _settle_failure(job_id: int, exc: Exception, retryable: bool, lease_id: str | None) -> None:
     with SessionLocal() as db:
         job = db.get(Job, job_id, with_for_update=True)
-        if job is None or job.status != "running":
+        if job is None or job.status != "running" or job.lease_id != lease_id:
             return
         job.error = _msg(exc)
         retry_attempt = job.stage_attempts if job.current_stage else job.attempts
@@ -236,6 +244,7 @@ def _settle_failure(job_id: int, exc: Exception, retryable: bool) -> None:
             delay = settings.job_backoff_seconds * 2 ** (retry_attempt - 1)
             job.status = "queued"
             job.available_at = utcnow() + timedelta(seconds=delay)
+            job.lease_id = None  # the next attempt gets a fresh lease
             action = "job.retry"
         else:
             job.status = "failed"
@@ -257,9 +266,11 @@ def process_one() -> bool:
         job_id, job_type, params = job.id, job.type, dict(job.params or {})
         resume_payload = job.resume_payload
         current_stage, stage_attempts = job.current_stage, job.stage_attempts
+        lease_id = job.lease_id
     ctx = JobContext(
         job_id=job_id,
         deadline=utcnow() + timedelta(seconds=settings.job_timeout_seconds),
+        lease_id=lease_id,
         resume_payload=resume_payload,
         current_stage=current_stage,
         stage_attempts=stage_attempts,
@@ -271,15 +282,15 @@ def process_one() -> bool:
         result_ref = handler(ctx, params)
     except PermanentJobError as exc:
         log.warning("job %s failed permanently: %s", job_id, exc)
-        _settle_failure(job_id, exc, retryable=False)
+        _settle_failure(job_id, exc, retryable=False, lease_id=ctx.lease_id)
     except Exception as exc:  # noqa: BLE001  (any handler error is a job failure)
         log.exception("job %s raised", job_id)
-        _settle_failure(job_id, exc, retryable=True)
+        _settle_failure(job_id, exc, retryable=True, lease_id=ctx.lease_id)
     else:
         if isinstance(result_ref, ParkedJob):
-            _settle_parked(job_id, result_ref)
+            _settle_parked(job_id, result_ref, lease_id=ctx.lease_id)
         else:
-            _settle_done(job_id, result_ref)
+            _settle_done(job_id, result_ref, lease_id=ctx.lease_id)
     return True
 
 
@@ -294,7 +305,11 @@ def recover_stale() -> int:
             .with_for_update(skip_locked=True)
         ).all()
         for job in stale:
+            old_lease = job.lease_id
             job.error = "worker stopped responding"
+            # Invalidate the lease immediately: if the old worker wakes up, its
+            # heartbeat/settle writes will no longer match and become no-ops.
+            job.lease_id = None
             retry_attempt = job.stage_attempts if job.current_stage else job.attempts
             if retry_attempt <= settings.job_max_retries:
                 job.status = "queued"
@@ -316,7 +331,8 @@ def recover_stale() -> int:
                 )
             write_audit(
                 db, WORKER_ACTOR, "job.recovered", "job", job.id,
-                after={"status": job.status, "attempt": retry_attempt, "stage": job.current_stage},
+                after={"status": job.status, "attempt": retry_attempt, "stage": job.current_stage,
+                       "invalidated_lease": old_lease},
             )
             count += 1
         db.commit()

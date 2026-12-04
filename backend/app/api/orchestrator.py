@@ -11,7 +11,11 @@ from app.db.models import Job, User
 from app.db.session import get_db
 from app.schemas.job import JobOut
 from app.services.jobs import ACTIVE_STATUSES
-from app.services.orchestrator import enqueue_initial_orchestration, orchestrator_thread_status
+from app.services.orchestrator import (
+    enqueue_initial_orchestration,
+    enqueue_orchestrator_rebuild,
+    orchestrator_thread_status,
+)
 
 router = APIRouter(prefix="/projects/{project_id}/orchestrator", tags=["orchestrator"])
 PM = Depends(require_role("PM"))
@@ -25,6 +29,20 @@ def start(project_id: int, db: Session = Depends(get_db), user: User = PM):
     except ValueError as exc:
         code = str(exc).split(":", 1)[0]
         status = 422 if code == "no_sources" else 409
+        raise HTTPException(status, {"code": code, "message": str(exc)}) from exc
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+@router.post("/rebuild", response_model=JobOut, status_code=202)
+def rebuild(project_id: int, db: Session = Depends(get_db), user: User = PM):
+    get_project_or_404(db, project_id)
+    try:
+        job = enqueue_orchestrator_rebuild(db, project_id=project_id, created_by=user.id)
+    except ValueError as exc:
+        code = str(exc).split(":", 1)[0]
+        status = 404 if code == "project not found" else 409
         raise HTTPException(status, {"code": code, "message": str(exc)}) from exc
     db.commit()
     db.refresh(job)

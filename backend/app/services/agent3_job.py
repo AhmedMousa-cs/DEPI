@@ -17,7 +17,7 @@ from app.agents import agent3_schedule
 from app.agents.agent3_schedule import PROMPT_VERSION
 from app.audit import write_audit
 from app.config import settings
-from app.db.models import Job
+from app.db.models import Job, Task
 from app.db.session import SessionLocal
 from app.llm.runner import StructuredRun, run_structured
 from app.schemas.plan import TaskOverride
@@ -29,6 +29,7 @@ from app.services.plan_versions import (
     build_snapshot,
     create_draft_version,
     current_approved,
+    diff_snapshots,
     ensure_can_replace_draft,
     get_version_by_origin_key,
     load_plan_inputs,
@@ -95,6 +96,25 @@ def _parse_overrides(raw, task_ids: set[int], member_ids: set[int]) -> list[dict
     return out
 
 
+def _pin_rebuild_windows(db, project_id: int, baseline: dict, task_ids: set[int],
+                         overrides: dict[int, dict], fixed_dates: dict[int, dict]) -> None:
+    """Keep published windows fixed for PM-locked and in-flight work during unified rebuilds."""
+    planned = {row["id"]: row for row in baseline.get("tasks", [])}
+    live_tasks = db.scalars(select(Task).where(Task.project_id == project_id, Task.id.in_(task_ids))).all()
+    for task in live_tasks:
+        preserve = (task.is_locked or task.locked_by_pm or task.status == "done"
+                    or task.progress_pct >= 100
+                    or (task.progress_pct > 0 and task.status != "blocked"))
+        if not preserve:
+            continue
+        row = planned.get(task.id, {})
+        start = row.get("start") or (task.start.isoformat() if task.start else None)
+        end = row.get("end") or (task.end.isoformat() if task.end else None)
+        if start and end:
+            fixed_dates[task.id] = {"task_id": task.id, "start": start, "end": end}
+            overrides.pop(task.id, None)
+
+
 @register("agent3.schedule")
 def run_agent3_schedule(ctx: JobContext, params: dict) -> str:
     return run_agent3_schedule_stage(ctx, params)
@@ -129,6 +149,8 @@ def run_agent3_schedule_stage(
         requested = _parse_overrides(params.get("overrides"), task_ids, {m["id"] for m in inputs.members})
         try:
             overrides, fixed_dates = schedule_constraints(db, project_id, baseline, task_ids, requested)
+            if params.get("mode") == "rebuild":
+                _pin_rebuild_windows(db, project_id, baseline, task_ids, overrides, fixed_dates)
             start = effective_schedule_start(inputs, baseline, params.get("start_date"))
         except ValueError as exc:
             raise PermanentJobError(str(exc)) from None
@@ -164,6 +186,9 @@ def run_agent3_schedule_stage(
             raise PermanentJobError(str(exc)) from None
         except ValueError as exc:
             raise PermanentJobError(str(exc)) from None
+        if params.get("mode") == "rebuild" and published is not None:
+            pv.base_version = published.version
+            pv.diff_from_prev = diff_snapshots(published.snapshot, snapshot)
         # The project lock held by draft creation prevents a publication between this
         # check and commit. Discard schedules computed from constraints that just changed.
         current = current_approved(db, project_id)

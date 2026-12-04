@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit import write_audit
-from app.db.models import Job, Project, Source, Task, UserStory
+from app.db.models import Job, PlanVersion, Project, Source, Task, UserStory
 from app.orchestrator.checkpoints import postgres_checkpointer
 from app.orchestrator.unified_graph import OrchestratorRunner
 from app.services.jobs import (
@@ -22,6 +22,8 @@ from app.services.jobs import (
     requeue_waiting_job,
     utcnow,
 )
+from app.services.plan_versions import current_draft
+from app.services.stale_markers import pending_stale_state
 
 
 def enqueue_initial_orchestration(db: Session, *, project_id: int, created_by: int) -> Job:
@@ -68,6 +70,48 @@ def enqueue_initial_orchestration(db: Session, *, project_id: int, created_by: i
         raise ValueError("orchestrator_active") from None
     write_audit(db, f"user:{created_by}", "orchestrator.started", "project", project_id,
                 after={"job_id": job.id, "run_id": job.params["run_id"]})
+    return job
+
+
+def enqueue_orchestrator_rebuild(db: Session, *, project_id: int, created_by: int) -> Job:
+    project = db.scalar(select(Project).where(Project.id == project_id).with_for_update())
+    if project is None:
+        raise ValueError("project not found")
+    if project.status == "closed":
+        raise ValueError("project_closed")
+    if project.status not in ("active", "planning"):
+        raise ValueError(f"rebuild_not_allowed: project is '{project.status}'")
+    if current_draft(db, project_id) is not None:
+        raise ValueError("draft_pending: approve or reject the open plan draft before rebuilding")
+    if db.scalar(select(PlanVersion.id).where(
+        PlanVersion.project_id == project_id, PlanVersion.status == "approved"
+    ).limit(1)) is None:
+        raise ValueError("approved_plan_required")
+    start_stage, marker_max_id = pending_stale_state(db, project_id)
+    if start_stage is None:
+        raise ValueError("nothing_stale")
+    active = db.scalar(
+        select(Job).where(Job.project_id == project_id, Job.status.in_(ACTIVE_STATUSES)).limit(1)
+    )
+    if active is not None:
+        raise ValueError("orchestrator_active" if active.type == "orchestrator.run" else "agent_job_active")
+    run_id = uuid.uuid4().hex
+    job = Job(
+        project_id=project_id,
+        type="orchestrator.run",
+        params={"run_id": run_id, "mode": "rebuild", "start_stage": start_stage,
+                "stale_marker_max_id": marker_max_id},
+        created_by=created_by,
+    )
+    db.add(job)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise ValueError("orchestrator_active") from None
+    write_audit(db, f"user:{created_by}", "orchestrator.rebuild_started", "project", project_id,
+                after={"job_id": job.id, "run_id": run_id, "start_stage": start_stage,
+                       "stale_marker_max_id": marker_max_id})
     return job
 
 

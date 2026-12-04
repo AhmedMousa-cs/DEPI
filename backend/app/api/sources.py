@@ -10,6 +10,8 @@ from app.config import settings
 from app.db.models import Source, User
 from app.db.session import get_db
 from app.ingest.extractors import IngestError, clean_text, extract_text
+from app.services.plan_versions import current_approved
+from app.services.stale_markers import add_stale_marker
 from app.schemas.source import SourceDetail, SourceOut
 
 router = APIRouter(prefix="/projects/{project_id}/sources", tags=["sources"])
@@ -89,6 +91,9 @@ def create_source(
     )
     db.add(source)
     db.flush()
+    if source.phase == "execution" and project.status == "active" and current_approved(db, project.id):
+        add_stale_marker(db, project_id=project.id, stage="extraction",
+                         reason=f"Execution source {source.id} added: {source.title}")
     write_audit(
         db,
         user_actor(user),

@@ -1,201 +1,101 @@
-# Unified Orchestrator: Design (Step 4, draft for approval)
+# Unified Orchestrator: As-Built Design
 
-Status: draft. No implementation yet.
-Basis: repository-checked design draft. Items that remain uncertain are listed under Open questions with the reason they need a decision or implementation-time verification.
+Status: implemented on `feature/orchestrator`; verified against the repository and the `nexus_test` suite on 2026-12-04.
 
 ## 1. Summary
 
-- One graph, `graph_version = "orchestrator-1"`, thread `project:{id}`.
-- It runs in the worker inside one `orchestrator.run` job per project.
-- Two graph gates use `interrupt()`: scope and plan; Agent 2 also has its existing PM review of stories/tasks before scheduling.
-- While parked, the job is `waiting_for_pm`.
-- The database is the source of truth. Graph state holds only ids and execution position.
-- Agents are not rewritten. Job handler bodies become reusable `run_*` functions.
+- One LangGraph workflow (`graph_version = "orchestrator-1"`) runs as a worker-owned `orchestrator.run` job on thread `project:{id}`.
+- The graph sequences extraction, scope approval, planning, story/task PM review, scheduling, risk review, and plan approval. Agent stage functions are reused; agents do not publish plans.
+- The database is the business source of truth. Checkpoints hold graph progress and the IDs needed to resume.
+- Gate decisions are committed through the existing APIs and the same job is requeued. The worker resumes only after checking the persisted decision.
+- Stale markers record work that needs attention. **They do not trigger rebuilds automatically.** A PM explicitly starts a rebuild through the orchestrator API.
 
-## 2. Nodes and edges
+## 2. Graph and stage behavior
 
-```
-START -> route_entry
-route_entry -> extraction | scope_open | planning | planning_review | scheduling | risk | plan_open
-
-extraction -> scope_open -> scope_wait [interrupt] -> planning -> planning_review -> scheduling -> risk -> plan_open -> plan_wait [interrupt]
-plan_wait --approved--> finalize -> END
-plan_wait --rejected--> END (outcome = plan_rejected)
+```text
+START -> route_entry -> extraction (when selected)
+extraction -> scope gate (only when requirements changed, or initial run)
+scope gate -> planning -> Agent 2 review -> scheduling -> risk -> plan gate -> finalize
 ```
 
-After Agent 2, PMs review/approve/reject stories and tasks through the existing planning APIs. This is a required review step between Agent 2 and Agent 3; it is not currently a LangGraph interrupt. `planning_review` must wait for approved task inputs (or fail clearly if no usable tasks remain). In rebuild mode, `route_entry` picks the first stale stage. Whether extraction changed requirements must be determined from persisted draft/run results, not guessed from graph state.
+`route_entry` can start at extraction, planning, scheduling, or risk for a rebuild. An extraction rebuild compares persisted requirements before and after extraction; it opens the scope gate only if they changed. Rebuild extraction includes both initial and execution-phase sources. A risk-only rebuild creates an idempotent draft from the approved snapshot before Agent 4 reviews it.
 
-| Node | Reuses | Required change |
+| Stage | Behavior |
+|---|---|
+| extraction | Reuses Agent 1 persistence; initial runs read initial sources and rebuilds also read execution sources. |
+| scope gate | Uses the existing requirements approval rules. An active project keeps its approved plan while the gate is pending. |
+| planning | Reuses Agent 2 persistence; PM-decided stories and tasks remain protected. |
+| planning review | Parks until all story/task draft decisions are complete and at least one usable task is approved. |
+| scheduling | Reuses Agent 3 and records an `origin_key` for idempotent retries. Rebuilds pin PM-locked, explicitly locked, completed, and in-flight task windows when dates exist. |
+| risk | Reuses Agent 4 review and writes review data to the draft version. |
+| plan gate | The existing PM approval/rejection APIs write the decision, then requeue the orchestration job. |
+| finalize | Resolves only the stale markers covered by this run's high-water marker ID, and only after approval. |
+
+## 3. State and persistence
+
+`OrchestratorState` contains `graph_version`, project/run IDs, mode, entry/current stage, cycle, plan version ID, gate ID, stale-marker high-water ID, outcome, and the extraction/planning routing flags. It does not contain requirement, task, risk, or source content.
+
+The existing Alembic chain adds `plan_versions.origin_key`, `stale_markers`, and job fields `current_stage`, `stage_attempts`, and `resume_payload`. The current schema migrations are `e6f7a8b9c0d1` and `e7f8a9b0c1d2`; no migration was added in the Step 7 rebuild or Step 8 documentation commits.
+
+## 4. PM gates and recovery
+
+The scope and plan gates use LangGraph interrupts. Agent 2's story/task review is also a persisted waiting stage. Scope and plan APIs keep their existing validation, role checks, audit behavior, and business writers. A decision is stored before the same orchestrator job is requeued; resume payloads alone are not trusted. A worker recovery scan requeues durable decisions left on `waiting_for_pm` jobs after a crash.
+
+Each stage gets its own deadline and retry count. Worker crashes during a running stage use the existing stale-job recovery path. Jobs waiting for PM are not treated as stale running jobs. Plan rejection ends the orchestration run, leaves the published approved plan unchanged, and leaves covered stale markers open. Approval publishes the new plan and resolves the covered markers. Markers created after the run captures its high-water ID remain open.
+
+## 5. Jobs and API
+
+All orchestration writes require the PM role. The implemented routes are under `/projects/{id}/orchestrator`:
+
+| Route | Behavior |
+|---|---|
+| `POST /start` | Enqueues the initial extraction run for an eligible setup project with a usable initial source. |
+| `GET /` | Returns the latest job, current stage, gate, outcome, and run ID. |
+| `POST /retry` | Requeues the latest failed orchestration job and resets its current-stage retry count. |
+| `POST /cancel` | Cancels a queued or PM-waiting run; a running stage cannot be cancelled by this route. |
+| `POST /rebuild` | Enqueues a rebuild from the earliest open stale stage. Requires an active/planning project with an approved plan, no open draft, and no active job. |
+
+Manual `agent2.plan` remains disallowed on active projects. An Agent 2 stage owned by an `orchestrator.run` is allowed. Accepted change requests still stage their own Plan Review draft and do not create a competing stale-marker rebuild.
+
+## 6. Spike API and checkpoint archive
+
+The old `POST /projects/{id}/graph/start` and `/resume` routes return 410 `spike_graph_retired`; the read-only status route reports `retired`. The unified graph uses the same `project:{id}` thread name, so legacy spike checkpoints are moved to `project:{id}:legacy-spike` without changing their payloads or deleting evidence. The archive operation is idempotent, refuses active orchestration jobs, and fails closed on mixed graph versions or a pre-existing destination.
+
+**The checkpoint archive tool is deliberately restricted to the `nexus_test` database. Supplying another database URL is rejected.** No other database has been archived. To archive another database, first obtain explicit approval for that target, review/adjust the tool's database guard for that exact target, make and verify a restorable database backup, confirm the installed checkpoint schema and graph versions, and ensure no orchestration job is active. Run the adapted operation against a test clone first; only then run the approved target. Do not point the current test-only tool at a non-test database.
+
+## 7. Stale markers and rebuilds
+
+Active-project execution-source uploads and persisted execution events add markers; they never enqueue jobs. Current event mapping is: scope additions to extraction; delay/blocker/resource and progress/completion events to scheduling; high/critical general events to risk; other event kinds default to risk. In particular, **a high-severity general event marks risk stale**, covered by `test_active_execution_event_records_stage_marker`.
+
+The PM calls `POST /projects/{id}/orchestrator/rebuild` to start a run. The service selects the earliest unresolved marker in extraction → planning → scheduling → risk order and captures the maximum open marker ID. It refuses a second open draft. The resulting plan version is a successor to the currently approved plan and stores a diff against that approved snapshot, including when a newer draft was rejected. Risk-only rebuilds use an idempotency key and start from a copy of the approved snapshot.
+
+During scheduling rebuilds, locked/PM-reviewed, completed, and in-flight work keeps its published task window where one is available. The currently approved plan remains the live plan until the PM approves the new draft. A rejected draft does not change that plan and does not clear stale markers. The older selective rebuild and decision-application routes remain separate; they are not automatically converted into unified graph runs.
+
+## 8. Required tests
+
+The prompt's required cases map to these test names:
+
+| # | Required case | Tests |
 |---|---|---|
-| route_entry | project status, stale markers | new |
-| extraction | `agent1_job` logic, `save_draft_requirements` | extract a reusable stage; suppress its current best-effort scope-gate opening and coverage-gap side effect as appropriate |
-| scope_open | `scope_gate` rules and counts | must tolerate replay |
-| scope_wait | `DbScopeWriter` result | read-only check after resume |
-| planning | `agent2_job` logic, `save_draft_plan` | `run_planning(...)` |
-| planning_review | `api/planning.py` PM decisions | park the orchestrator job as `waiting_for_pm`; resume only when existing review rules report usable approved tasks |
-| scheduling | `agent3_job` logic, `create_draft_version` | extract reusable stage; suppress current automatic Agent 4 job enqueue; add an idempotency key if adopted |
-| risk | `agent4_job` logic, `save_review` | extract reusable stage; suppress current best-effort separate plan-gate opening |
-| plan_open | `plan_gate`, `approval_blockers` | must tolerate replay |
-| plan_wait | `approve_plan` / `reject_plan` result | read-only check after resume |
-| finalize | state written by `approve_plan` (project `active`) | resolve stale markers |
+| 1 | Full run through scope and Agent 2 PM review gates to an approved plan and active project | `test_unified_graph_parks_and_resumes_through_all_pm_reviews` (approved parameter). |
+| 2 | Restart a graph instance at each waiting gate, then resume | `test_unified_graph_parks_and_resumes_through_all_pm_reviews` (fresh runner checks at scope, planning review, and plan approval). |
+| 3 | Duplicate/not-waiting resume and wrong-role behavior | `test_unified_graph_parks_and_resumes_through_all_pm_reviews`, `test_approving_twice_is_refused`, `test_gate_refuses_to_open_for_non_drafts_and_resume_without_open`, `test_concurrent_resumes_consume_the_interrupt_once`, and `test_approve_without_an_open_gate_is_409`. |
+| 4 | Mid-graph failure/retry without duplicate persisted rows | `test_mid_graph_agent_failure_retries_without_duplicate_agent2_rows`. |
+| 5 | Rebuild from all stale stages, preserve locked items, produce one draft and a diff | `test_rebuild_starts_at_earliest_stale_stage_and_creates_one_diff_draft` (four stages), `test_rebuild_chooses_the_earliest_stage_across_markers_and_blocks_second_open_draft`, and `test_unified_rebuild_pins_pm_locked_and_in_flight_windows`. |
+| 6 | Existing backend suite remains green | Full `python -m pytest -q` on `nexus_test`: 701 passed, 2 warnings. |
 
-Existing handlers must keep current behavior through wrappers. Today Agent 1 opens the scope gate after saving drafts, Agent 3 enqueues Agent 4 after saving the draft, and Agent 4 opens the separate plan gate; these side effects need explicit controls when stages run inside the unified graph.
+The source/event marker tests are `test_active_execution_source_records_extraction_marker` and `test_active_execution_event_records_stage_marker`; the latter includes the critical general-event-to-risk case. The final full backend suite on `nexus_test` passed **701 tests, 2 warnings** on 2026-12-04.
 
-## 3. State
+## 9. Known limitations and pre-merge checks
 
-| Field | Meaning |
-|---|---|
-| graph_version | proposed `orchestrator-1` (current spike is `spike-1`) |
-| project_id | project |
-| run_id | stable id of this orchestration, kept across retry jobs |
-| mode | `initial` or `rebuild` |
-| start_stage | entry stage |
-| stage | current position |
-| cycle | increments per new run on the same thread |
-| plan_version_id | draft produced by scheduling |
-| gate_id | `{run_id}:{cycle}:{scope or plan}` |
-| stale_marker_max_id | newest marker this run covers |
-| outcome | `approved`, `plan_rejected`, or empty |
+- There is no frontend control for starting or monitoring unified orchestration yet; `frontend/jobs.html` only explains that the spike is retired.
+- Stale markers are passive records. A PM must request a rebuild; there is no event-driven automatic rebuild.
+- Extraction and planning rebuilds can repeat model work. Execution sources are re-extracted with initial sources.
+- Only active/planning projects with an approved plan can use the unified rebuild route. The route is PM-only.
+- Existing databases must run `alembic upgrade head` before the new code uses the orchestrator persistence and job-resume columns. Verify a single migration head before rollout.
+- Before starting unified runs on a database with old spike checkpoints, archive those checkpoints. The current archive utility can only run on `nexus_test`; other databases need explicit approval and the target-specific process in section 6.
+- Existing selective rebuild/decision flows continue independently and publish through Plan Review.
 
-No requirement, task, or risk content goes into state. The job id is passed through runtime config.
+## 10. Implementation sequence
 
-## 4. Interrupts and idempotency
-
-`interrupt()` sits at the scope and plan PM gates. On resume the whole node runs again, so these nodes do nothing before the interrupt except build the payload from state. Current `ScopeGate` and `PlanGate` each use separate graphs and checkpoint threads; current scope approval writes through `DbScopeWriter`, while plan approval/rejection calls `plan_approval` through `DbPlanWriter`. The proposed unified graph must not accidentally reuse these independent checkpoint threads as its resume cursor. Gate business rules and audit behavior still need to be reused. Agent 2's per-item PM decisions remain endpoint-driven, between Agent 2 and Agent 3.
-
-A crash can also happen after a node commits to the database but before its checkpoint is written. Every node must therefore be safe to replay.
-
-| Node | Replay behavior |
-|---|---|
-| extraction | Preserve protected rows; only reopen scope approval if persisted requirements changed. Keep an active project active while its existing approved plan remains published. |
-| scope_open | Already open or already approved counts as success. |
-| planning | `save_draft_plan` tracks skipped protected rows; verify replay behavior for approved/rejected/locked items before relying on it. PM review remains a separate step. |
-| scheduling | **Main risk.** A second run hits the one-draft constraint. |
-| risk | Agent 4 reviews a draft version and stores its review; replay/replacement behavior needs confirmation in the service. |
-| plan_open | Already open or already decided counts as success. |
-| finalize | Marker resolution is a conditional update. |
-
-Fix for scheduling: add a nullable unique `plan_versions.origin_key`, value `orch:{run_id}:{cycle}:scheduling`, written in the same transaction as the draft. If a version with that key exists, the node adopts it without calling the agent. Any other open draft is a permanent error, `draft_pending`.
-
-## 5. Jobs: park, resume, retry, recovery
-
-**Current implementation check (verified).** `JobContext` exposes only `heartbeat()` and `check_deadline()`. `process_one()` treats any normal handler return as `done`; it has no parked result or transition to `waiting_for_pm`. `waiting_for_pm` exists in the job status vocabulary, but `claim_next_job()` claims only `queued` and `recover_stale()` considers only `running`. The worker initializes the Postgres checkpointer and registers the four agent handlers. Parking/resuming therefore requires new job lifecycle support; it is not provided today.
-
-**Proposed park.** `graph.invoke` returns an interrupt after checkpointing; the handler must report a parked outcome and the worker must atomically settle the job as `waiting_for_pm`, without marking it done. `JobContext`/handler result contract needs explicit support.
-
-**Resume.** A PM endpoint records the decision and requeues the same orchestrator job. The worker checks the persisted decision before resuming the graph with `Command(resume=...)`; it must never trust a resume payload alone. Make the decision write and job transition one database transaction where possible. Also add recovery for the crash window: if the decision is durable but the job is still `waiting_for_pm`, a worker reconciliation scan requeues it; if it is queued but the checkpoint has not resumed, the worker reads the decision and resumes. Resume remains idempotent against the saved checkpoint.
-
-| Failure | Behavior |
-|---|---|
-| Crash during a stage | `recover_stale` requeues; the graph continues from the last checkpoint. |
-| Crash after interrupt, before park | Requeued; worker sees a pending interrupt with no DB decision and parks again. |
-| Crash after decision persistence or requeue | Reconciliation finds a decided gate with a waiting job and requeues it; the worker confirms the database decision before resume. A duplicate resume must be harmless. |
-| Transient error | Existing backoff and `job_max_retries`. |
-| Retries exhausted or permanent error | Job `failed`; checkpoint kept; PM can retry. |
-| Waiting for PM for days | Current recovery ignores it because it queries only `running`; there is no job timeout sweep for waiting jobs in this code. Preserve that behavior. |
-
-**Timeout.** Retry budget and timeout apply per stage. Each stage receives a fresh `job_timeout_seconds` deadline and its own retry counter; heartbeat updates continue during execution so the 120-second stale threshold does not recover a live worker. Parking for PM review consumes no stage execution time and is excluded from stale recovery.
-
-**Attempts.** Preserve exponential backoff and `job_max_retries`, but track attempts per stage. Advancing to a new stage starts that stage's retry budget without erasing prior stage history.
-
-**Concurrency.** Keep the per-thread process lock plus PostgreSQL advisory lock from Step 1. Starting a run is refused while an agent or rebuild job is active. Manual agent jobs are refused while an orchestrator job is active.
-
-## 6. Existing checkpoints and old threads
-
-| Thread | Handling |
-|---|---|
-| Spike `project:{id}` | Collides with the proposed unified thread id. Add a rename script that preserves all checkpoint records under a legacy id and is idempotent. Run it only against the test database during implementation; ask the user before running it against any other database. |
-| `project:{id}:scope` | Existing separate scope-gate checkpoint. Keep as evidence; new graph must not resume it. |
-| `project:{id}:plan:{version}` | Existing per-version plan-gate checkpoint. Keep as evidence; new graph must not resume it. |
-
-The spike already owns `project:{id}`, the proposed unified thread id. Inspect the installed PostgresSaver schema to implement the rename without deleting records; exercise the script against the test database only. Never run it against another database without user approval.
-
-Proposed entry points for projects already in flight, subject to verifying the persisted gate/draft/review records as well as `Project.status`:
-
-| Project status | Entry |
-|---|---|
-| setup | extraction |
-| scope_review | scope_open |
-| planning | planning, only if scope is approved |
-| plan_review | risk if no review exists, otherwise plan_open |
-| active | rebuild only |
-| closed | refused |
-
-A `plan_review` project with a legacy draft adopts that draft into `plan_version_id`.
-
-## 7. Rebuild from the first stale stage
-
-Order: extraction, planning, scheduling, risk.
-
-Current behavior (verified): `route_stage_invalidation()` maps new sources and requirement changes to `planning`; estimate/dependency/capacity changes to `scheduling`; noncritical/non-delayed progress and closed risks to `reporting`; and critical/delayed progress or blockers to `scheduling`. This router does not include an `extraction` stage. `execute_selective_rebuild()` is an Agent 3 selective rescheduler (or risk-only/baseline path), rejects an existing draft, preserves locked/done/in-flight task windows, writes a successor draft and `diff_from_prev`, and records a completed `RebuildRun`. It does not execute a first-stale-stage Agent 1-to-4 pipeline. `event_interpreter` persists interpreted events (and deterministic fallback) but does not create stale markers; accepted changes stage their own draft plan through `changes.py`. There is no stale marker table or `PlanVersion.origin_key` today.
-
-Unified rebuild design: add `stale_markers(id, project_id, stage, reason, created_at, resolved_at, resolved_by_run)` and map persisted event/change types to orchestrator stages `extraction -> planning -> scheduling -> risk`. Start at the earliest unresolved stale stage. Avoid double-processing change requests that already stage their own draft. Record a high-water marker id when the run starts and resolve only those markers after successful plan approval. Markers created during the run remain open. Failed or rejected runs leave covered markers open. Never create a second open plan draft; adopt the same run's already-created draft via its idempotency key, or stop with `draft_pending` if another run owns the open draft.
-
-`plan_approval.approve_plan()` applies draft task windows and sets the project `active`; `reject_plan()` leaves the published approved version in place and returns the project to `active` when one exists (otherwise `planning`). Rejection ends the orchestration run. During extraction rebuild, reopen scope approval only when persisted requirements changed; keep an already-active project active while its published plan remains in force. The unified rebuild must preserve the live approved plan until publication and explicitly handle Agent 3's lock/preservation behavior, not assume the current `agent3_job` has rebuild semantics. Current `apply_decision_and_rebuild` uses `execute_selective_rebuild`; implementation must integrate without creating a second open draft.
-
-## 8. API
-
-These are proposed new `/projects/{id}` routes; no orchestrator API currently exists. Writes should be PM only, with project access/404 behavior aligned with the existing API. The status codes and error identifiers below are proposed contracts, not verified current responses.
-
-| Endpoint | Success | Errors |
-|---|---|---|
-| `POST /orchestrator/start` | 202 | 409 `orchestrator_active`, `agent_job_active`, `draft_pending`, `project_closed`, `use_rebuild`; 422 `no_sources` |
-| `GET /orchestrator` | 200: stage, job status, gate | |
-| `POST /orchestrator/retry` | 202 | 409 `not_retryable` |
-| `POST /orchestrator/cancel` | 200 | 409 `not_cancellable` |
-| `POST /orchestrator/rebuild` | 202 | 409 `nothing_stale`, `orchestrator_active`, `draft_pending` |
-
-All endpoints return 403 for a wrong role and 404 for an unknown project.
-
-Existing scope and plan gate endpoints currently operate separate gate graphs, and their approval/rejection business writes are executed after resuming those graphs; they do not requeue an agent job. Repeated scope approval returns 409 `scope_already_approved`. A unified gate integration must preserve endpoint role checks, prechecks, audit writes, warning handling, and these existing response semantics while deciding how to resume the orchestration thread. Do not implement two competing gate checkpoint flows. The proposed cancel/retry endpoints and states need concrete contracts; current jobs already include `cancelled` in the status vocabulary but `process_one()` has no orchestration-specific cancel/retry path.
-
-Scope has no reject decision: the PM decides on individual requirements and then approves.
-
-## 9. Files to change
-
-| File | Change |
-|---|---|
-| `orchestrator/state.py`, `orchestrator/graph.py` | new state and graph; spike retired |
-| `orchestrator/scope_gate.py`, `plan_gate.py`, `api/scope.py`, `api/plan.py` | route decisions through the unified run while preserving existing business and audit rules; resolve whether old gate graphs remain for compatibility |
-| `orchestrator/checkpoints.py` or a migration/script | handle the spike thread collision only after inspecting the installed PostgresSaver schema |
-| `services/orchestrator.py` (new) | job handler, start, retry, rebuild |
-| `services/jobs.py`, `job_handlers.py`, `worker.py` | park, resume, per-stage deadline, registration |
-| `services/agent1_job.py` to `agent4_job.py` | extract `run_*` functions |
-| `services/plan_versions.py` | idempotent draft adoption key (proposed `origin_key`) |
-| `services/plan_approval.py` | preserve approval rules and coordinate decision persistence with orchestration resume using the chosen retry-safe protocol |
-| `services/event_interpreter.py`, `changes.py`, `rebuild.py` | map source changes/events to markers and integrate existing selective rebuild without duplicate draft creation |
-| `api/orchestrator.py` (new), `api/scope.py`, `plan.py`, `graph.py`, `main.py` | routing and compatibility |
-| `db/models.py` and a migration | `stale_markers`, `origin_key` |
-| tests, `docs/decisions.md` | see below; add ADR |
-
-## 10. Tests
-
-Mock the LLM and cover the prompt's required cases:
-
-1. Full path through both PM gates, including any existing review step between agents; approved result has an approved `plan_version` and active project.
-2. Restart with a new graph instance and the same PostgresSaver while waiting at each gate, then resume successfully.
-3. Double resume, resume when the graph is not waiting, and wrong-role access (403).
-4. Agent failure mid-graph followed by retry, with no duplicate rows.
-5. Rebuild from each stale stage, preserving locked items and producing a new draft with a diff.
-6. The whole existing suite stays green.
-
-These are the prompt's explicit required tests. Replay/crash-window, job-recovery, API error-matrix, state-shape, thread-rename, and marker-race checks elsewhere in this design are additional proposed coverage, not items from that required list.
-
-## 11. Commit plan
-
-1. `refactor(jobs): extract reusable agent stage functions`
-2. `feat(db): add plan origin key and stale markers`
-3. `feat(jobs): support parking and resuming jobs`
-4. `feat(orchestrator): add unified graph and initial run`
-5. `feat(api): add orchestrator endpoints and route gate decisions`
-6. `chore(orchestrator): archive spike threads and retire spike graph`
-7. `feat(orchestrator): rebuild from first stale stage`
-8. `docs: record orchestrator decision`
-
-Follow this order, one commit at a time. Each commit includes focused tests and the full existing suite must pass before committing. The checkpoint rename script may be tested only against the test database; ask before running it against any other database.
-
-## 12. Open questions and risks
-
-No product open questions remain from the design review. Implementation details still require verification against repository behavior and test-database results, especially the checkpoint rename schema and retry-safe recovery windows.
-
-Risks: replaying extraction or planning repeats model cost; refactoring handlers can change existing behavior; manual PM review between Agents 2 and 3 is a required wait state; checkpoint rename depends on the installed LangGraph schema; existing selective rebuilds already create plan drafts, so marker-triggered orchestration must avoid stacking drafts. Active projects remain active during extraction rebuilds, and plan rejection must not alter the published plan.
+The implementation sequence in the approved plan is complete through rebuild. This Step 8 commit records the final ADR and aligns this document with the implemented routes, schema, checkpoint behavior, rebuild semantics, and tests.

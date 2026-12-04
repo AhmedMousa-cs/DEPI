@@ -1,14 +1,17 @@
 """Database-backed supervisor recommendations. Rules own facts; the LLM only phrases them."""
 from datetime import date
+import json
 
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.db.models import ExecutionEvent, PlanVersion, Project, ProjectMilestone, Risk, Task
+from app.db.models import ExecutionEvent, Notification, PlanVersion, Project, ProjectMilestone, Risk, Task, User, Decision
 from app.llm.runner import run_structured
+from app.db.session import SessionLocal
 from app.services.decisions import record_pm_decision
 from app.services.portfolio import portfolio_resources
+from app.services.changes import propose_task_change
 from app.supervisor.rules import evaluate_supervisor_rules
 
 
@@ -85,3 +88,68 @@ def record_recommendation_decision(db: Session, *, project_id: int, recommendati
         constraints={"disposition": decision, "evidence": evidence},
         source_event_id=evidence.get("event_id"), created_by=created_by,
     )
+
+
+def propose_approved_decision_change(db: Session, *, decision_id: int, project_id: int,
+                                     task_id: int, after: dict, reason: str, pm):
+    """Turn a PM-approved supervisor disposition into the existing reviewable change record."""
+    from app.db.models import ChangeRequest
+    decision = db.scalar(select(Decision).where(Decision.id == decision_id,
+                                                Decision.project_id == project_id).with_for_update())
+    if decision is None:
+        raise ValueError("Supervisor decision not found")
+    if decision.decision != "approve" or decision.status != "recorded":
+        raise ValueError("Only a recorded approve disposition can propose a plan change")
+    if decision.source_change_id:
+        existing = db.get(ChangeRequest, decision.source_change_id)
+        if existing is not None:
+            return existing
+    task = db.scalar(select(Task).where(Task.id == task_id, Task.project_id == project_id))
+    if task is None:
+        raise ValueError("Task not found")
+    if task.is_locked or task.locked_by_pm:
+        raise ValueError("PM-locked tasks cannot be changed by a supervisor recommendation")
+    change = propose_task_change(db, project_id=project_id, task_id=task_id, after=after,
+                                 reason=reason, pm=pm)
+    change.kind = "supervisor_task_update"
+    decision.source_change_id = change.id
+    db.commit()
+    db.refresh(change)
+    return change
+
+
+SUPERVISOR_LOCK_KEY = 0x4E45585553
+
+
+def run_supervisor_cycle() -> bool:
+    """Generate PM notifications once per evidence item; a PostgreSQL session lock avoids overlap."""
+    db = SessionLocal()
+    try:
+        # Transaction scope keeps lock acquire, writes, and release tied to one connection.
+        # Session-level locks can outlive commit while SQLAlchemy returns that connection to the pool.
+        locked = bool(db.execute(text("SELECT pg_try_advisory_xact_lock(:key)"),
+                                 {"key": SUPERVISOR_LOCK_KEY}).scalar())
+        if not locked:
+            return False
+        pm_user = db.scalar(select(User).where(User.role == "PM").order_by(User.id))
+        if pm_user is None:
+            return True
+        for item in recommendations(db, pm_user):
+            evidence = item["evidence"]
+            subject = next((evidence[k] for k in ("risk_id", "event_id", "milestone_id", "member_id")
+                            if evidence.get(k) is not None), "project")
+            title = f"{item['rule']}:{subject}"
+            old = db.scalar(select(Notification).where(
+                Notification.project_id == evidence["project_id"],
+                Notification.role_target == "PM", Notification.kind == "supervisor_recommendation",
+                Notification.title == title).limit(1))
+            body = json.dumps({"reason": item["reason"], "impact": item["impact"],
+                               "evidence": evidence}, ensure_ascii=False)
+            if old is None:
+                db.add(Notification(role_target="PM", project_id=evidence["project_id"],
+                                    kind="supervisor_recommendation", title=title, body=body,
+                                    link_tab="supervisor"))
+        db.commit()
+        return True
+    finally:
+        db.close()

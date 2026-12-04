@@ -1,7 +1,8 @@
 # NEXUS demo script
 
-**Full flow, M2 → M6-B plus execution updates, selective rebuild and the decision engine, ~18 minutes.**
-The core pipeline and gate is ~13 minutes; Acts 9–11 add ~5 and can be cut short if the panel is tight.
+**Full flow, M2 → M6-B plus execution updates, selective rebuild and the decision engine, ~18-24 minutes.**
+The core pipeline and gate is ~13-18 minutes (Act 5 depends on the scope size; the free tier paces
+Agent 2 per minute); Acts 9–11 add ~5 and can be cut short if the panel is tight.
 Every label below matches the UI exactly.
 
 ---
@@ -27,7 +28,11 @@ cd frontend && python -m http.server 5500
 **Token headroom.** The free Groq tier allows 200k tokens per day and 8k tokens per minute per
 request. Measured on a 21-task plan: one Agent 4 review is **~13k tokens in under a minute** (the
 evidence is bundled into a single read, and the client waits on `Retry-After` if a burst is
-throttled). Check today's spend before the demo:
+throttled). Agent 2 is now batched (3 requirements per call, then a dependency reconciliation call);
+on a 19-requirement scope it took **3-7 minutes and 25-40k tokens** on the free tier, because the 8k
+TPM limit paces seven sequential calls. For the live Act 5, either approve fewer requirements in
+Act 4, rehearse on 8-10, pre-run Agent 2, or narrate the job while it runs.
+Check today's spend before the demo:
 
 ```bash
 docker compose exec db psql -U nexus -d nexus -c \
@@ -125,16 +130,18 @@ expires mid-session; the default in `.env.example` stays 60.
 3. Requirements appear grouped by module with priorities and open questions.
 4. Point at the **coverage gaps** section: what the brief never mentions.
 5. Short on time? **Accept all & run agents** chains: approve every draft → approve the scope →
-   gap analysis → Agent 2 → Agent 3.
+   gap analysis → Agent 2 → Agent 3 (~8 minutes on the free tier, because of Act 5's batching).
 
 > "Nothing here is approved yet. Approving the scope is the first PM gate."
 
 ---
 
-## Act 5 · Agent 2 — stories and tasks (1.5 min)
+## Act 5 · Agent 2 — stories and tasks (2-7 min)
 
 1. **Work plan** tab → **Run Agent 2**.
-2. Show stories → tasks, estimates, dependencies and owners.
+2. Show stories → tasks, estimates, dependencies and the owner column. Owners start **Unassigned**
+   on purpose: Agent 4 caps its confidence and files a risk, and the PM assigns work in the task
+   editor. Do not "fix" it before Act 7 — it is part of the review story.
 3. Show **coverage**: every approved requirement is traced to a story.
 4. **Approve all drafts**, or edit/reject one item to show PM control survives a re-run.
 

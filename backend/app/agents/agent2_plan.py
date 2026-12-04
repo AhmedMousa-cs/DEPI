@@ -235,8 +235,9 @@ def self_correcting_call(requirements: list[dict], *, passes: int = MAX_PASSES):
 
 # Batching limits the size of each generated planning document.
 BATCH_REQUIREMENTS = 3
-BATCH_CORRECTION_PASSES = 1
-BATCH_OUTPUT_TOKENS = 8192
+# A batch that leaves an approved requirement without a story gets one deterministic
+# self-correction pass before the whole plan fails.
+BATCH_CORRECTION_PASSES = 2
 RECONCILIATION_OUTPUT_TOKENS = 1024
 
 
@@ -475,34 +476,24 @@ def generate_plan(
     batch_messages = [build_messages(batch, context) for batch in batches]
 
     # One reconciliation call follows the bounded batch calls.
-    # Reserve the worst case before the first provider request.
-    per_batch_calls = BATCH_CORRECTION_PASSES
-    total_calls = len(batches) * per_batch_calls + 1
+    # The reservation is an up-front guard, not a hard cap: one pass over every batch
+    # plus one retry. The run records its real usage when it finishes, and a call is
+    # rejected only when this estimate itself does not fit the job budget.
+    total_calls = len(batches) * BATCH_CORRECTION_PASSES + 1
     output_limit = settings.llm_max_output_tokens
 
-    batch_input_reserve = sum(
-        estimate_input_tokens(messages) * per_batch_calls
-        + (output_limit + 1000) * max(0, per_batch_calls - 1)
-        for messages in batch_messages
-    )
+    batch_input_reserve = sum(estimate_input_tokens(messages) for messages in batch_messages)
 
-    # Conservative reconciliation input reservation: all generated task text,
-    # plus a safety allowance for JSON structure and instructions.
-    total_requirement_chars = sum(
-        len(str(item.get("text", ""))) for item in requirements
+    # The reconciliation call reads one story per requirement plus a few tasks each.
+    # 150 tokens per requirement is a generous bound for that JSON (the real call is ~2-3k
+    # for a 19-requirement plan), and keeps the whole reservation under the default budget.
+    reconciliation_input_reserve = (
+        estimate_input_tokens(batch_messages[0]) + max(2000, len(requirements) * 150)
     )
-    reconciliation_input_reserve = max(
-        1000,
-        estimate_input_tokens(batch_messages[0])
-        + total_requirement_chars
-        + len(requirements) * 1200,
-    )
+    retry_input_reserve = estimate_input_tokens(batch_messages[0]) + output_limit + 500
 
-    reserve_input = batch_input_reserve + reconciliation_input_reserve
-    reserve_output = (
-        len(batches) * per_batch_calls * BATCH_OUTPUT_TOKENS
-        + RECONCILIATION_OUTPUT_TOKENS
-    )
+    reserve_input = batch_input_reserve + reconciliation_input_reserve + retry_input_reserve
+    reserve_output = (len(batches) + 1) * output_limit + RECONCILIATION_OUTPUT_TOKENS
 
     loop_state: dict[str, list[str]] = {"soft": []}
 

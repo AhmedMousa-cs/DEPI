@@ -592,7 +592,7 @@ function noticeHtml(n) { return `<div class="callout ${n.type === "ok" ? "" : "w
 
 /* ---------- M7 PM command center ---------- */
 function pfState() {
-  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, chat: [], busy: false };
+  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, chat: [], busy: false };
   return state.pf;
 }
 
@@ -602,6 +602,11 @@ async function loadPf() {
   try {
     if (pf.tab === "resources" && !pf.resources) pf.resources = await api("/portfolio/resources");
     else if (pf.tab === "risks" && !pf.risks) pf.risks = await api("/portfolio/risks");
+    else if (pf.tab === "decisions" && !pf.recommendations) {
+      const response = await api("/supervisor/recommendations");
+      if (!response || !Array.isArray(response.recommendations)) throw new Error("Supervisor recommendations response was invalid.");
+      pf.recommendations = response.recommendations;
+    }
     else if (!pf.overview) pf.overview = await api("/portfolio/overview");
   } catch (e) { if (e.message !== "unauthorized") { state.notice = { type: "error", text: e.message }; } }
   if (state.page === "portfolio") render();
@@ -620,7 +625,7 @@ const PF_RISK_ICON = { schedule: "⏰", pipeline: "⏸", scope: "🔎", resource
 function pfTabs() {
   const pf = pfState();
   const tabs = [["projects", t("Projects")], ["resources", t("Resources")], ["risks", t("Risks")]];
-  if (isPM()) tabs.push(["assistant", t("✦ Assistant")]);
+  if (isPM()) tabs.push(["decisions", t("Decision center")], ["assistant", t("✦ Assistant")]);
   return tabs.map(t2 => `<button class="${pf.tab === t2[0] ? "active" : ""}" data-action="pf-tab" data-tab="${t2[0]}">${esc(t2[1])}</button>`).join("");
 }
 
@@ -628,7 +633,7 @@ function pfProjects() {
   const pf = pfState();
   if (!pf.overview) return pfLoading("Loading the portfolio…");
   const s = pf.overview.summary;
-  const cards = pf.overview.projects.map(c => `<div class="pf-card"><div style="display:flex;gap:12px;align-items:flex-start;flex:1">${pfMonogram(c.name)}<div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="project-title">${esc(c.name)}</span>${pfHealthPill(c.health)}</div><div class="project-sub">${esc(STATUS[c.status] || c.status)} · next deadline <b>${c.next_deadline ? fmtDate(c.next_deadline) : "not set"}</b>${c.overdue_tasks ? ` · <span style="color:var(--red);font-weight:600">${c.overdue_tasks} overdue</span>` : ""}</div><div class="pf-meter"><div class="pf-meter-track"><span style="width:${c.progress_pct}%"></span></div><small>${c.progress_pct}%</small></div><div class="row-meta"><span class="subtle">${c.tasks.done}/${c.tasks.approved} tasks done · ${c.requirements.draft} draft req(s) · ${esc(c.health_reasons.join(" · "))}</span></div></div></div><button class="btn btn-secondary btn-small" data-action="open-project" data-id="${c.project_id}">Open →</button></div>`).join("");
+  const cards = pf.overview.projects.map(c => `<div class="pf-card"><div style="display:flex;gap:12px;align-items:flex-start;flex:1">${pfMonogram(c.name)}<div style="flex:1;min-width:0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="project-title">${esc(c.name)}</span>${pfHealthPill(c.health)}</div><div class="project-sub">${esc(STATUS[c.status] || c.status)} · next deadline <b>${c.next_deadline ? fmtDate(c.next_deadline) : "not set"}</b>${c.overdue_tasks ? ` · <span style="color:var(--red);font-weight:600">${c.overdue_tasks} overdue</span>` : ""}</div><div class="pf-meter"><div class="pf-meter-track"><span style="width:${c.progress_pct}%"></span></div><small>${c.progress_pct}%</small></div><div class="row-meta"><span class="subtle"><b>Alerts:</b> ${esc(c.health_reasons.join(" · "))} · ${c.tasks.done}/${c.tasks.approved} tasks done · ${c.requirements.draft} draft req(s)</span></div></div></div><button class="btn btn-secondary btn-small" data-action="open-project" data-id="${c.project_id}">Open →</button></div>`).join("");
   const empty = `<div class="empty"><div class="empty-icon">◈</div><h3>${isPM() ? t("No projects yet") : t("No projects assigned to you")}</h3><p>${isPM() ? t("Create the first project with a brief and an optional kickoff transcript.") : t("A Project Manager must link you as a Team Leader on a project.")}</p>${isPM() ? `<button class="btn btn-primary" data-action="modal" data-modal="create-project">${t("Create first project")}</button>` : ""}</div>`;
   const charts = pf.overview.projects.length ? `<div class="pf-grid2"><div class="pf-chart-card"><h3>${t("Portfolio health")}</h3><div class="pf-donut-wrap">${pfDonut([{ value: s.green, color: "var(--green)" }, { value: s.yellow, color: "var(--orange)" }, { value: s.red, color: "var(--red)" }])}${pfLegend([{ label: t("On track"), value: s.green, color: "var(--green)" }, { label: t("Needs attention"), value: s.yellow, color: "var(--orange)" }, { label: t("Critical"), value: s.red, color: "var(--red)" }])}</div></div><div class="pf-chart-card"><h3>${t("Progress by project")}</h3>${pfBars(pf.overview.projects.map(c => ({ name: c.name, value: c.progress_pct, max: 100, color: c.health === "red" ? "var(--red)" : c.health === "yellow" ? "var(--orange)" : "var(--accent)", suffix: c.progress_pct + "%" })))}</div></div>` : "";
   return `<div class="pf-chips">${pfChip(s.total, t("Total projects"), "")}${pfChip(s.green, t("On track"), "ok")}${pfChip(s.yellow, t("Needs attention"), "warn")}${pfChip(s.red, t("Critical"), "bad")}</div>${charts}<section class="card"><div class="card-body">${pf.overview.projects.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>`;
@@ -671,6 +676,14 @@ function pfAssistant() {
   return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>NEXUS Assistant</b><small>Answers from the live portfolio snapshot · one LLM turn per message</small></div></div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="Ask about your projects, resources or risks…" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>Send</button></div></div>`;
 }
 
+function pfDecisions() {
+  const pf = pfState();
+  if (!isPM()) return `<div class="callout warning">The decision center is available to the Project Manager.</div>`;
+  if (!pf.recommendations) return pfLoading("Loading recommendations…");
+  if (!pf.recommendations.length) return `<div class="empty"><h3>No recommendations</h3><p>There are no current supervisor alerts.</p></div>`;
+  return `<div class="project-list">${pf.recommendations.map((r, i) => `<section class="pf-card" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px"><div><b>${esc(r.rule.replaceAll("_", " "))}</b><div class="project-sub">${esc(r.message)}</div></div><button class="btn btn-secondary btn-small" data-action="open-project" data-id="${r.project_id}">Open project</button></div><p><b>Reason:</b> ${esc(r.reason)}</p><p><b>Impact:</b> ${esc(r.impact)}</p><details><summary>Evidence</summary><pre style="white-space:pre-wrap">${esc(JSON.stringify(r.evidence, null, 2))}</pre></details><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${["approve", "reject", "modify", "request_info", "defer"].map(d => `<button class="btn btn-secondary btn-small" data-action="supervisor-decision" data-index="${i}" data-decision="${d}">${d.replaceAll("_", " ")}</button>`).join("")}</div></section>`).join("")}</div>`;
+}
+
 function pfScrollChat() {
   const el = document.querySelector(".pf-chat-scroll");
   if (el) el.scrollTop = el.scrollHeight;
@@ -678,7 +691,7 @@ function pfScrollChat() {
 
 function portfolioView() {
   const pf = pfState();
-  const body = pf.tab === "resources" ? pfResources() : pf.tab === "risks" ? pfRisks() : pf.tab === "assistant" ? pfAssistant() : pfProjects();
+  const body = pf.tab === "resources" ? pfResources() : pf.tab === "risks" ? pfRisks() : pf.tab === "decisions" ? pfDecisions() : pf.tab === "assistant" ? pfAssistant() : pfProjects();
   return `<div class="page-head"><div><div class="eyebrow">M7 · Command center</div><h1>${isPM() ? "Portfolio" : "My projects"}</h1><p>${isPM() ? "Projects, resources and risks in one screen — plus an assistant that reads the live snapshot." : "Everything shown here is loaded from the database."}</p></div><div style="display:flex;gap:8px">${isPM() ? '<button class="btn btn-primary" data-action="modal" data-modal="create-project">＋ Create project</button>' : ""}<button class="btn btn-secondary btn-small" data-action="pf-refresh">↻ Refresh</button></div></div><div class="tabs">${pfTabs()}</div>${body}`;
 }
 
@@ -842,7 +855,32 @@ const actions = {
       render();
     }
   },
-  "pf-tab": t => { const pf = pfState(); pf.tab = t.dataset.tab; render(); loadPf(); if (pf.tab === "assistant") pfScrollChat(); },
+  "pf-tab": t => { const pf = pfState(); pf.tab = t.dataset.tab; if (pf.tab === "decisions") pf.recommendations = null; render(); loadPf(); if (pf.tab === "assistant") pfScrollChat(); },
+  "supervisor-decision": async el => {
+    if (!isPM()) return;
+    const pf = pfState(), recommendation = pf.recommendations?.[Number(el.dataset.index)];
+    if (!recommendation) return;
+    const decision = el.dataset.decision;
+    const note = window.prompt(`PM note for ${decision.replaceAll("_", " ")}:`, decision === "modify" ? recommendation.reason : "");
+    if (note === null) return;
+    try {
+      const saved = await post(`/supervisor/projects/${recommendation.project_id}/recommendations/decision`, { recommendation, decision, note });
+      if (decision === "approve" && window.confirm("Decision approved. Propose a reviewable task change now?")) {
+        const task_id = Number(window.prompt("Approved task ID to change:"));
+        if (!task_id) return;
+        const reason = window.prompt("Why should this task change?", note || recommendation.reason);
+        if (reason === null) return;
+        const title = window.prompt("Updated task title (leave blank to keep it):", "");
+        const change = { task_id, reason };
+        if (title && title.trim()) change.title = title.trim();
+        await post(`/supervisor/projects/${recommendation.project_id}/decisions/${saved.id}/proposed_changes`, change);
+      }
+      pf.recommendations = null;
+      state.notice = { type: "ok", text: "PM decision recorded." };
+    } catch (e) { state.notice = { type: "error", text: e.message }; }
+    render();
+    if (pf.tab === "decisions") loadPf();
+  },
   "pf-send": async () => {
     const pf = pfState();
     const input = document.getElementById("pf-input");
@@ -881,7 +919,7 @@ const actions = {
   },
   "pf-refresh": async () => {
     const pf = pfState();
-    pf.overview = pf.resources = pf.risks = null;
+    pf.overview = pf.resources = pf.risks = pf.recommendations = null;
     render();
     loadPf();
   },

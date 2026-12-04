@@ -13,6 +13,7 @@ const projectState = () => ({
   schedule: null, scheduleJob: null, changes: [], events: [],
   planVersions: [], planVersionSel: null, planVersionDetail: null, planGate: null,
   planReviewJob: null, planHealth: null, planRulesOnly: false,
+  orchestrator: null, orchestratorError: null,
 });
 const state = { ...projectState(), me: null, projects: [], page: "portfolio", navOpen: false, pf: null, theme: localStorage.getItem("nx-theme") || "light", lang: localStorage.getItem("nx-lang") || "en", notifications: [], unreadNotificationsCount: 0, notificationsOpen: false };
 let projectContext = null;
@@ -509,6 +510,7 @@ function pfBars(rows) { // [{name, value, max, color, suffix}]
 }
 function errorMessage(data, status) {
   const d = data && data.detail;
+  if (d && d.code === "use_rebuild") return "This project has already started. Use Rebuild.";
   if (typeof d === "string") return d;
   if (Array.isArray(d)) return d.map(e => ((e.loc || []).filter(x => x !== "body").join(".") + ": " + e.msg)).join("; ");
   if (d && d.message) return [d.message].concat((d.errors || []).map(e => "Line " + e.line + ": " + e.message)).join("\n");
@@ -547,7 +549,7 @@ async function reloadProject(context = projectContext) {
   if (isCurrentProject(context)) Object.assign(state, { project, team });
 }
 function resetProject(context = null) {
-  if (projectContext) Object.values(projectContext.polls).forEach(poll => clearTimeout(poll.timer));
+  if (projectContext) { Object.values(projectContext.polls).forEach(poll => clearTimeout(poll.timer)); clearInterval(projectContext.orchestratorTimer); }
   projectContext = context;
   tabRequest++;
   Object.assign(state, projectState(), { page: "portfolio", navOpen: false });
@@ -567,6 +569,7 @@ async function openProject(id, tab = "overview") {
     if (!isCurrentProject(context)) return;
     state.page = "project";
     await loadProjectTab(tab, context);
+    if (isPM()) { refreshOrchestrator(context); context.orchestratorTimer = setInterval(() => refreshOrchestrator(context), 3000); }
   } catch (e) {
     if (!isCurrentProject(context) || e.message === "unauthorized") return;
     resetProject();
@@ -706,7 +709,21 @@ function projectView() {
 function overviewView() {
   const p = state.project, leader = state.team.find(m => m.is_leader);
   const hours = state.team.reduce((n, m) => n + Number(m.capacity_hours_per_week || 0), 0);
-  return `<div class="grid two-col"><section class="card section-card"><h2>Project snapshot</h2><p class="section-intro">Saved in PostgreSQL; survives a browser refresh.</p><div class="keyvals">${kv("Status", STATUS[p.status] || p.status)}${kv("Start", fmtDate(p.start_date))}${kv("Target end", fmtDate(p.end_date))}${kv("Team", state.team.length + " members · " + hours + " h/week")}${kv("Team Leader", leader ? leader.name + (leader.user_email ? " (" + leader.user_email + ")" : "") : "Not assigned")}${kv("Sources", String((p.sources || []).length))}</div></section><section class="card section-card"><h2>Project brief</h2><p class="section-intro">${esc(p.goal || "No goal added")}</p><div style="white-space:pre-wrap;font-size:13px">${esc(p.brief || "No brief")}</div></section></div>${isPM() ? `<div class="callout">${t("Open Scope review to extract and approve requirements. Build the work plan with Agent 2, then review and approve the schedule in Plan review.")}</div>` : ""}`;
+  return `${isPM() ? orchestratorPanel() : ""}<div class="grid two-col"><section class="card section-card"><h2>Project snapshot</h2><p class="section-intro">Saved in PostgreSQL; survives a browser refresh.</p><div class="keyvals">${kv("Status", STATUS[p.status] || p.status)}${kv("Start", fmtDate(p.start_date))}${kv("Target end", fmtDate(p.end_date))}${kv("Team", state.team.length + " members · " + hours + " h/week")}${kv("Team Leader", leader ? leader.name + (leader.user_email ? " (" + leader.user_email + ")" : "") : "Not assigned")}${kv("Sources", String((p.sources || []).length))}</div></section><section class="card section-card"><h2>Project brief</h2><p class="section-intro">${esc(p.goal || "No goal added")}</p><div style="white-space:pre-wrap;font-size:13px">${esc(p.brief || "No brief")}</div></section></div>${isPM() ? `<div class="callout">${t("Open Scope review to extract and approve requirements. Build the work plan with Agent 2, then review and approve the schedule in Plan review.")}</div>` : ""}`;
+}
+
+async function refreshOrchestrator(context = projectContext) {
+  if (!isCurrentProject(context)) return;
+  try { state.orchestrator = await api(`/projects/${context.id}/orchestrator`); state.orchestratorError = null; }
+  catch (e) { if (e.message === "unauthorized") return; state.orchestratorError = e.message; }
+  if (isCurrentProject(context) && state.page === "project") render();
+}
+function orchestratorPanel() {
+  const o = state.orchestrator || {}, j = o.job, gate = o.gate;
+  const pending = !!gate && j?.status === "waiting_for_pm";
+  const gateTab = gate?.kind === "scope_approval" ? "scope" : "planreview";
+  const gateName = gate?.kind === "scope_approval" ? "Scope review" : "Plan review";
+  return `<section class="card section-card"><h2>Orchestrator</h2>${state.orchestratorError ? `<div class="callout warning" style="white-space:pre-wrap">${esc(state.orchestratorError)}</div>` : ""}<div class="keyvals">${kv("Current stage", o.stage || "Not started")}${kv("Job status", j?.status || "Not started")}</div>${j?.error ? `<div class="callout warning" style="white-space:pre-wrap">${esc(j.error)}</div>` : ""}${pending ? `<div class="callout warning">PM decision pending: ${esc(gateName)} <button class="btn btn-secondary btn-small" data-action="tab" data-tab="${gateTab}">Open ${gateName}</button></div>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap">${state.project.status === "setup" ? `<button class="btn btn-primary btn-small" data-action="orchestrator-start"${j ? " disabled" : ""}>Start</button>` : '<button class="btn btn-secondary btn-small" data-action="orchestrator-rebuild">Rebuild</button>'}${j?.status === "failed" ? '<button class="btn btn-secondary btn-small" data-action="orchestrator-retry">Retry</button>' : ""}${["queued", "waiting_for_pm"].includes(j?.status) ? '<button class="btn btn-secondary btn-small" data-action="orchestrator-cancel">Cancel</button>' : ""}</div></section>`;
 }
 
 function sourcesView() {
@@ -782,6 +799,10 @@ function closeModal() { state.modal = null; render(); }
 
 /* ---------- actions (clicks) ---------- */
 const actions = {
+  "orchestrator-start": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/start`, {}); await refreshOrchestrator(c); },
+  "orchestrator-rebuild": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/rebuild`, {}); await refreshOrchestrator(c); },
+  "orchestrator-retry": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/retry`, {}); await refreshOrchestrator(c); },
+  "orchestrator-cancel": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/cancel`, {}); await refreshOrchestrator(c); },
   "toggle-nav": () => { state.navOpen = !state.navOpen; render(); },
   "toggle-theme": () => { state.theme = state.theme === "dark" ? "light" : "dark"; localStorage.setItem("nx-theme", state.theme); applyPrefs(); render(); },
   "toggle-notifications": async () => {

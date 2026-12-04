@@ -123,8 +123,14 @@ def test_supervisor_recommendations_keep_rule_evidence_and_record_pm_disposition
     assert repeated.json()["recommendations"] == response.json()["recommendations"]
     with SessionLocal() as db:
         decisions_before = db.scalar(select(func.count()).select_from(Decision).where(Decision.project_id == project_id))
-        tasks_before = db.scalar(select(func.count()).select_from(Task).where(Task.project_id == project_id))
-        plans_before = db.scalar(select(func.count()).select_from(PlanVersion).where(PlanVersion.project_id == project_id))
+        tasks_before = [
+            {column.name: getattr(row, column.name) for column in Task.__table__.columns}
+            for row in db.scalars(select(Task).where(Task.project_id == project_id).order_by(Task.id))
+        ]
+        plans_before = [
+            {column.name: getattr(row, column.name) for column in PlanVersion.__table__.columns}
+            for row in db.scalars(select(PlanVersion).where(PlanVersion.project_id == project_id).order_by(PlanVersion.id))
+        ]
 
     for disposition in ("approve", "reject", "modify", "request_info", "defer"):
         payload = {"recommendation": item, "decision": disposition, "note": "PM review"}
@@ -138,8 +144,14 @@ def test_supervisor_recommendations_keep_rule_evidence_and_record_pm_disposition
                        json={"recommendation": item, "decision": "defer"}, headers=tl).status_code == 403
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(Decision).where(Decision.project_id == project_id)) == decisions_before + 5
-        assert db.scalar(select(func.count()).select_from(Task).where(Task.project_id == project_id)) == tasks_before
-        assert db.scalar(select(func.count()).select_from(PlanVersion).where(PlanVersion.project_id == project_id)) == plans_before
+        assert [
+            {column.name: getattr(row, column.name) for column in Task.__table__.columns}
+            for row in db.scalars(select(Task).where(Task.project_id == project_id).order_by(Task.id))
+        ] == tasks_before
+        assert [
+            {column.name: getattr(row, column.name) for column in PlanVersion.__table__.columns}
+            for row in db.scalars(select(PlanVersion).where(PlanVersion.project_id == project_id).order_by(PlanVersion.id))
+        ] == plans_before
 
 
 def test_record_and_list_decisions(project_id, pm):

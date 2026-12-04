@@ -47,37 +47,91 @@ Everything is available in **English and Arabic (RTL)**, with a **dark mode**.
 
 ## Architecture
 
+The browser is a lightweight single-page app. FastAPI handles role-checked requests and persists
+business data in PostgreSQL. Long-running agent work is queued as durable jobs and executed by the
+worker; the unified LangGraph orchestrator coordinates stages and resumes from PM decisions.
+
+```mermaid
+flowchart LR
+    subgraph UI[Presentation]
+        Browser[Browser]
+        SPA[Vanilla JavaScript SPA<br/>app.js · auth.js · CSS<br/>English/Arabic · RTL · dark mode]
+        Browser --> SPA
+    end
+
+    subgraph API[Application services]
+        FastAPI[FastAPI<br/>JWT authentication · role checks · REST API]
+        Jobs[Durable job queue<br/>retries · backoff · worker recovery]
+        Worker[Python worker]
+        Graph[Unified LangGraph orchestrator]
+        Agents[Agents 1–4<br/>extract · plan · schedule · review]
+        Rules[Deterministic services<br/>dates · capacity · conflicts · health]
+        FastAPI -->|enqueue| Jobs
+        Jobs -->|claim and execute| Worker
+        Worker --> Graph
+        Graph --> Agents
+        Agents --> Rules
+    end
+
+    subgraph Data[Persistence]
+        DB[(PostgreSQL 16<br/>SQLAlchemy · Alembic · pgvector)]
+        Checkpoints[(Graph checkpoints<br/>resumable project runs)]
+        DB --- Checkpoints
+    end
+
+    Model[OpenAI-compatible LLM provider]
+    Trace[Langfuse tracing]
+    SPA -->|Bearer token| FastAPI
+    FastAPI <-->|read · validate · persist| DB
+    Worker <-->|jobs · project data · audit log| DB
+    Graph <-->|checkpoint state| Checkpoints
+    Agents <-->|structured calls| Model
+    Worker -. telemetry .-> Trace
+
+    classDef ui fill:#e8f1ff,stroke:#3767a8,color:#17233a
+    classDef service fill:#e9f7f4,stroke:#16877a,color:#173b38
+    classDef data fill:#fff4df,stroke:#c18a24,color:#493817
+    classDef external fill:#f3edff,stroke:#7755aa,color:#302345
+    class Browser,SPA ui
+    class FastAPI,Jobs,Worker,Graph,Agents,Rules service
+    class DB,Checkpoints data
+    class Model,Trace external
 ```
-┌──────────────────────────┐
-│  Browser (vanilla JS)    │  no build step, no framework
-│  app.js · auth.js · CSS  │  EN/AR · RTL · dark mode
-└────────────┬─────────────┘
-             │ JWT (Bearer)
-┌────────────▼─────────────┐        ┌───────────────────────────┐
-│  FastAPI (api)           │◄──────►│  PostgreSQL 16 + pgvector │
-│  routers: auth, projects │        │  SQLAlchemy 2 · Alembic   │
-│  sources, scope, plan,   │        │  (single migration head)  │
-│  schedule, changes,      │        └───────────────────────────┘
-│  events, rebuild,        │
-│  decisions, portfolio    │
-└────────────┬─────────────┘
-             │ enqueue job
-┌────────────▼─────────────┐
-│  jobs table (PostgreSQL) │  SKIP LOCKED claim · retry with
-│  queued/running/failed   │  backoff · stale-job recovery
-└────────────┬─────────────┘
-             │
-┌────────────▼─────────────┐
-│  worker (python -m app.worker)
-│   ├─ agent1.extract   → LLM  (requirements)
-│   ├─ agent2.plan      → LLM  (stories & tasks, self-correction loop)
-│   ├─ agent3.schedule  → LLM + deterministic CPM
-│   └─ agent4.review    → LLM tool-calling over a deterministic brief
-└──────────────────────────┘
-             │
-             ▼
-   LLM provider (Groq / any OpenAI-compatible API)
-   LangGraph · LangChain · Langfuse tracing
+
+### Orchestration and approval flow
+
+Initial runs begin with extraction. Rebuilds route to the earliest unresolved stale stage. At each
+human gate, the durable run waits for the PM; an approved decision resumes the same run. The
+published plan remains unchanged until the PM approves the reviewed plan draft.
+
+```mermaid
+flowchart TD
+    Start([PM starts initial run]) --> Extract[Agent 1 · extract requirements]
+    Rebuild([PM requests rebuild]) --> Route[Choose earliest stale stage<br/>extraction · planning · scheduling · risk]
+    Route --> Extract
+    Route --> Plan[Agent 2 · draft stories and tasks]
+    Route --> Schedule[Agent 3 · build schedule]
+    Route --> Risk[Agent 4 · review risks]
+
+    Extract --> Changed{Requirements changed<br/>or initial run?}
+    Changed -->|Yes| ScopeGate[Scope approval gate]
+    Changed -->|No| Plan
+    ScopeGate -->|Approve| Plan
+    ScopeGate -->|Reject| StopScope([Run ends; PM can revise inputs])
+    Plan --> ItemsGate[PM decides draft stories and tasks]
+    ItemsGate -->|Decisions complete| Schedule
+    Schedule --> Risk
+    Risk --> PlanGate[Plan review gate]
+    PlanGate -->|Approve| Publish[Publish versioned plan<br/>resolve covered stale markers]
+    PlanGate -->|Reject| StopPlan([Keep current plan<br/>leave stale markers open])
+    Publish --> Done([Run complete])
+
+    classDef human fill:#fff4df,stroke:#c18a24,color:#493817
+    classDef agent fill:#e8f1ff,stroke:#3767a8,color:#17233a
+    classDef outcome fill:#e9f7f4,stroke:#16877a,color:#173b38
+    class ScopeGate,ItemsGate,PlanGate human
+    class Extract,Plan,Schedule,Risk agent
+    class Publish,Done,StopScope,StopPlan outcome
 ```
 
 **Design rules enforced in code**

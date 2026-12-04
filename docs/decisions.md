@@ -71,6 +71,7 @@ OCR; meeting recording/transcription; automatic external messages; one independe
 - Langfuse is best-effort: metadata whitelist, secrets redacted.
 
 ### ADR-008: LangGraph spike contract
+- **Status:** Superseded by ADR-029. The spike routes are retained only for compatibility: `start` and `resume` return 410, while `status` reports `retired`.
 - Nodes: draft_node -> await_pm_node (interrupt) -> finalize_node. Thread id `project:{id}`.
 - Decision = `{decision, comment, decided_by}`; `decided_by` always comes from the JWT, never from the request body; comment required for rejected/modified.
 - The business write is idempotent per run_id. API: `POST /projects/{id}/graph/start|resume` (PM only), `GET /projects/{id}/graph/status`.
@@ -245,6 +246,19 @@ Execution updates are interpreted and stored (category, severity, confidence, su
 
 A second `POST /projects/{id}/scope/approve` (double click, or accept-all after the scope was already approved) used to hit the gate's generic "not waiting" branch, so the UI stopped the whole chain even though the desired state was already true. The endpoint keeps returning 409 — there is no second write path — but when the completed gate recorded `outcome=approved` and `written=true`, the detail is `{"code": "scope_already_approved", ...}`. No graph resume happens, so no second `scope.approved` audit row is written. The frontend accept-all now reads `GET /scope/status` first and skips the approve call when `gate == "completed"`. Consequence: repeating the action is safe and the chain continues; only a real gate failure stops it.
 
+### ADR-029: Unified orchestration and PM-approved stale rebuilds
+
+**Status:** Approved
+
+- **One worker-owned graph:** `orchestrator.run` executes the Agent 1 → scope gate → Agent 2 → story/task review → Agent 3 → Agent 4 → plan gate flow on thread `project:{id}`. Agent stages reuse their existing persistence services. The graph state carries execution IDs and routing state, not project content.
+- **One persisted job across PM gates:** scope and plan decisions use the existing PM APIs and business writers, persist the decision, and requeue the same job. Agent 2's item review parks the job until the existing review rules are satisfied. The worker checks the database decision before resuming; stage retry budgets and timeouts are independent.
+- **Stale markers are passive:** active-project source uploads and execution events create markers; they do not run a rebuild automatically. A PM explicitly calls `/projects/{id}/orchestrator/rebuild`. The service starts from the earliest unresolved stage (extraction, planning, scheduling, risk), captures a marker high-water ID, refuses an existing draft, and resolves covered markers only after plan approval. A rejection leaves the published plan and markers unchanged.
+- **Execution-event routing:** scope additions mark extraction stale; delay, blocker, resource, progress and completion events mark scheduling stale; high/critical general events mark risk stale (covered by `test_active_execution_event_records_stage_marker`).
+- **Published-plan safety:** rebuild drafts diff against the currently approved plan. Risk-only rebuild starts from an idempotent copy of the approved snapshot. PM-locked, explicitly locked, completed and in-flight task windows remain pinned where dates are available. Accepted change requests continue to stage their own single Plan Review draft and do not add a second rebuild path.
+- **Spike retirement and checkpoints:** the old start/resume endpoints return 410 and status reports `retired`. Spike checkpoint rows are renamed non-destructively to a `:legacy-spike` thread. The archive utility is restricted to `nexus_test`; any other database requires explicit user approval, a target-specific guard change, a verified backup, schema/version checks, and a test-clone run before operation.
+- **Schema and verification:** migration `e6f7a8b9c0d1` adds plan origin keys and stale markers; `e7f8a9b0c1d2` adds per-stage job resume fields. Full suite passed on `nexus_test` with 701 tests and 2 warnings.
+- **Known limitation:** stale markers require a PM-started rebuild, and no frontend orchestration controls are implemented yet. The existing selective rebuild/decision flow remains separate.
+
 ## Decision Log
 
 | Date | Decision | Reason |
@@ -269,3 +283,4 @@ A second `POST /projects/{id}/scope/approve` (double click, or accept-all after 
 | 2026-11-24 | Agent 4 confidence capped by evidence + verdict-consistent recommendation + Plan health endpoint/card + "Automatic checks only" (ADR-024) | A review must not sound certain about missing data; the PM can see the numbers behind a verdict for free and a rate-limited demo still saves a real review |
 | 2026-12-02 | Execution updates, selective rebuild and computed decision options all publish through Plan Review (ADR-027) | Execution drift must feed the PM's decision without giving an agent a write path; one gate and one draft at a time keeps before/after auditable |
 | 2026-12-03 | Re-approving an approved scope returns 409 `scope_already_approved`; accept-all skips the approve call when the gate is completed (ADR-028) | A repeated action must not stop the one-click chain or write a duplicate audit row |
+| 2026-12-04 | Unified agent orchestration uses persisted PM gates; stale markers require an explicit PM rebuild (ADR-029) | One resumable job connects the agent stages while the existing approval path remains the only publisher |

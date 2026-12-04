@@ -1,0 +1,40 @@
+"""PM-only supervisor recommendation and disposition endpoints."""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+
+from app.api.common import get_project_or_404
+from app.auth.dependencies import require_role
+from app.db.models import User
+from app.db.session import get_db
+from app.supervisor.recommend import record_recommendation_decision, recommendations
+
+router = APIRouter(prefix="/supervisor", tags=["supervisor"])
+
+
+class RecommendationDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    recommendation: dict
+    decision: Literal["approve", "reject", "modify", "request_info", "defer"]
+    note: str = Field(default="", max_length=2000)
+
+
+@router.get("/recommendations")
+def get_recommendations(db: Session = Depends(get_db), user: User = Depends(require_role("PM"))):
+    return {"recommendations": recommendations(db, user)}
+
+
+@router.post("/projects/{project_id}/recommendations/decision", status_code=201)
+def decide_recommendation(project_id: int, body: RecommendationDecision,
+                          db: Session = Depends(get_db), user: User = Depends(require_role("PM"))):
+    get_project_or_404(db, project_id)
+    try:
+        row = record_recommendation_decision(db, project_id=project_id,
+                    recommendation=body.recommendation, decision=body.decision,
+                    note=body.note, created_by=user.id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"id": row.id, "project_id": row.project_id, "decision": row.decision,
+            "status": row.status, "evidence": body.recommendation["evidence"]}

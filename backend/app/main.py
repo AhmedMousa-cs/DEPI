@@ -5,6 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import notifications
+from app.api.supervisor import router as supervisor_router
 from app.api.orchestrator import router as orchestrator_router
 from app.api.auth import router as auth_router
 from app.api.changes import router as changes_router
@@ -59,6 +60,7 @@ app.include_router(plan_router)
 app.include_router(scheduling_router)
 app.include_router(rebuild_router)
 app.include_router(decisions_router)
+app.include_router(supervisor_router)
 app.include_router(notifications.router)
 
 

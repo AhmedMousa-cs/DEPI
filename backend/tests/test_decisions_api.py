@@ -1,5 +1,6 @@
 """Tests for project decision memory, structured options, and decision application API."""
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -86,6 +87,59 @@ def test_post_decision_options(project_id, pm):
     option_keys = {opt["key"] for opt in options}
     expected_keys = {"absorb_delay", "reassign_load", "defer_to_milestone", "fast_track"}
     assert expected_keys.issubset(option_keys) or len(option_keys.intersection(expected_keys)) >= 3
+
+
+def test_supervisor_recommendations_keep_rule_evidence_and_record_pm_disposition(
+    project_id, pm, tl, monkeypatch,
+):
+    from app.supervisor import recommend as supervisor
+    from sqlalchemy import func, select
+
+    facts = [{"id": project_id, "name": "P", "status": "active", "end_date": "2026-12-01",
+              "risks": [], "blockers": [], "members": [], "milestones": [], "tasks": []}]
+    monkeypatch.setattr(supervisor, "project_facts", lambda db, user, today=None: facts)
+    def fake_llm(**kwargs):
+        return SimpleNamespace(parsed=SimpleNamespace(recommendations=[SimpleNamespace(
+            reason="Late", impact="Delivery slips", rule="invented", project_id=-1,
+        )]))
+    monkeypatch.setattr(supervisor, "run_structured", fake_llm)
+
+    assert client.get("/supervisor/recommendations").status_code == 401
+    assert client.get("/supervisor/recommendations", headers=tl).status_code == 403
+    response = client.get("/supervisor/recommendations", headers=pm)
+    assert response.status_code == 200, response.text
+    recommendations = response.json()["recommendations"]
+    assert recommendations and all({"reason", "impact", "evidence"} <= set(r) for r in recommendations)
+    item = recommendations[0]
+    assert item["rule"] == "project_delayed"
+    assert item["evidence"]["project_id"] == project_id
+    assert item["reason"] == "Late" and item["impact"] == "Delivery slips"
+    assert item["project_id"] == project_id  # model wording cannot overwrite rule facts
+    assert item["evidence"]["rule"] == "project_delayed"
+
+    # Generation is read-only and repeatable; it must not create decision duplicates.
+    repeated = client.get("/supervisor/recommendations", headers=pm)
+    assert repeated.status_code == 200
+    assert repeated.json()["recommendations"] == response.json()["recommendations"]
+    with SessionLocal() as db:
+        decisions_before = db.scalar(select(func.count()).select_from(Decision).where(Decision.project_id == project_id))
+        tasks_before = db.scalar(select(func.count()).select_from(Task).where(Task.project_id == project_id))
+        plans_before = db.scalar(select(func.count()).select_from(PlanVersion).where(PlanVersion.project_id == project_id))
+
+    for disposition in ("approve", "reject", "modify", "request_info", "defer"):
+        payload = {"recommendation": item, "decision": disposition, "note": "PM review"}
+        saved = client.post(f"/supervisor/projects/{project_id}/recommendations/decision",
+                            json=payload, headers=pm)
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["decision"] == disposition
+        assert saved.json()["status"] == "recorded"
+        assert saved.json()["evidence"] == item["evidence"]
+    assert client.post(f"/supervisor/projects/{project_id}/recommendations/decision",
+                       json={"recommendation": item, "decision": "defer"}, headers=tl).status_code == 403
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(Decision).where(Decision.project_id == project_id)) == decisions_before + 5
+        assert db.scalar(select(func.count()).select_from(Task).where(Task.project_id == project_id)) == tasks_before
+        assert db.scalar(select(func.count()).select_from(PlanVersion).where(PlanVersion.project_id == project_id)) == plans_before
 
 
 def test_record_and_list_decisions(project_id, pm):

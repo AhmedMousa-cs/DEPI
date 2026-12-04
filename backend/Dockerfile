@@ -5,13 +5,13 @@ FROM python:3.11-slim
 
 WORKDIR /code
 
-COPY requirements.txt .
+COPY requirements.txt constraints.txt .
 
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m pip install \
     --default-timeout=300 \
     --retries=10 \
-    -r requirements.txt
+    -r requirements.txt -c constraints.txt
 
 COPY . .
 

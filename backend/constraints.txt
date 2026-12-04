@@ -1,0 +1,35 @@
+# Reproducible dependency pins for CI and Docker builds.
+#
+# Usage:
+#   pip install -r backend/requirements.txt -c backend/constraints.txt
+#   pip install -r backend/requirements.txt -r evals/requirements.txt -c backend/constraints.txt
+
+# --- OpenTelemetry: one mutually consistent 1.45.3 / 0.66b3 set ---
+# FastAPI 0.165.x calls opentelemetry._logs.get_logger(name, version, provider, ...)
+# positionally. opentelemetry-api 1.46.0 made those keyword-only, which broke every
+# TestClient request with "get_logger() takes 1 positional argument but 3 ...".
+# confident-trace (pulled by deepeval) allows any 1.39+ exporter, so a fresh install
+# otherwise picks 1.46.0 and can leave the sdk/exporter/proto packages mixed.
+opentelemetry-api==1.45.3
+opentelemetry-sdk==1.45.3
+opentelemetry-proto==1.45.3
+opentelemetry-semantic-conventions==0.66b3
+opentelemetry-exporter-otlp-proto-common==1.45.3
+opentelemetry-exporter-otlp-proto-http==1.45.3
+opentelemetry-exporter-otlp-proto-grpc==1.45.3
+opentelemetry-exporter-otlp-common==0.66b3
+opentelemetry-exporter-http-transport==0.66b3
+opentelemetry-instrumentation==0.66b3
+opentelemetry-instrumentation-asgi==0.66b3
+opentelemetry-util-http==0.66b3
+
+# --- langfuse 3.15.0 bounds ---
+# langfuse requires packaging>=23.2,<26.0 and wrapt>=1.14,<2.0. The newest
+# habanero (2.9.x) and unstructured (>=0.22) require packaging>=26.2 /
+# wrapt>=2.1.1, so a clean install would leave langfuse's requirements unmet.
+# Keep the last releases that fit those bounds: habanero 2.3.0 and
+# unstructured 0.21.5 (both accept packaging<26 and wrapt<2).
+packaging>=24.1,<26
+wrapt>=1.14,<2
+habanero<2.4
+unstructured<0.22

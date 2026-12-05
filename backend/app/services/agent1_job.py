@@ -11,6 +11,7 @@ from app.agents import agent1_extract
 from app.audit import write_audit
 from app.db.models import Job, Source
 from app.db.session import SessionLocal
+from app.memory.episodic import get_requirement_corrections
 from app.services.jobs import JobContext, PermanentJobError, register
 from app.orchestrator.checkpoints import postgres_checkpointer
 from app.orchestrator.scope_gate import ScopeGate
@@ -54,12 +55,20 @@ def run_agent1_extract_stage(
     ctx.heartbeat(progress=5)
     flagged = agent1_extract.injection_flags(sources)
 
+    # M4: prior PM decisions on THIS project, used as few-shot guidance (never as source data).
+    with SessionLocal() as db:
+        episodic_examples = get_requirement_corrections(db, project_id)
+
     def on_batch(done: int, total: int) -> None:
         ctx.check_deadline()
         ctx.heartbeat(progress=10 + 80 * done // total)
 
     extraction = agent1_extract.extract_requirements_chunked(
-        project_id=project_id, sources=sources, job_id=ctx.job_id, on_batch=on_batch
+        project_id=project_id,
+        sources=sources,
+        job_id=ctx.job_id,
+        on_batch=on_batch,
+        episodic_examples=episodic_examples,
     )
     # Every quote is checked against its own FULL source; unverified items get a capped confidence.
     verified = agent1_extract.verify_extraction(extraction.requirements, sources)

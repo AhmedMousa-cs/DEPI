@@ -12,7 +12,7 @@ from app.services.quotes import VerifiedRequirement, normalize, verify_requireme
 
 log = logging.getLogger("nexus.agent1")
 
-PROMPT_VERSION = "agent1_extract_v4"
+PROMPT_VERSION = "agent1_extract_v5"
 _PROMPT_PATH = Path(__file__).parent / "prompts" / f"{PROMPT_VERSION}.md"
 
 # Characters of source text per LLM call, and how much neighbouring chunks overlap.
@@ -26,15 +26,41 @@ def injection_flags(sources: list[dict]) -> dict[int, list[str]]:
     return {sid: flags for sid, flags in found.items() if flags}
 
 
-def build_messages(sources: list[dict]) -> list[dict]:
+def episodic_block(examples: list[dict]) -> str | None:
+    """PM's own prior decisions on THIS project — trusted guidance, not untrusted source data.
+
+    Deliberately NOT wrapped in <<<UNTRUSTED_SOURCE>>> markers: this is first-party PM input.
+    """
+    if not examples:
+        return None
+    lines = [
+        f"- \"{e['text']}\" ({e['type']}) → PM decision: {e['decision']}. Reason: {e['pm_comment']}"
+        for e in examples
+    ]
+    return (
+        "## Prior PM decisions on this project (guidance, not a source to quote from)\n"
+        "These are examples of how the PM has corrected earlier drafts on THIS SAME project. "
+        "Use them to understand the PM's preferences (what counts as a real requirement vs. "
+        "noise, preferred wording, etc). They are not something to extract AS a requirement.\n"
+        + "\n".join(lines)
+    )
+
+
+def build_messages(
+    sources: list[dict], episodic_examples: list[dict] | None = None
+) -> list[dict]:
     """sources: dicts with id, kind, title, content_text."""
     blocks = [
         wrap_untrusted(source_id=s["id"], kind=s["kind"], text=s["content_text"])
         for s in sources
     ]
+    user_parts = list(blocks)
+    guidance = episodic_block(episodic_examples or [])
+    if guidance:
+        user_parts.append(guidance)
     return [
         {"role": "system", "content": _PROMPT_PATH.read_text(encoding="utf-8")},
-        {"role": "user", "content": "\n\n".join(blocks)},
+        {"role": "user", "content": "\n\n".join(user_parts)},
     ]
 
 
@@ -108,6 +134,7 @@ def extract_requirements_chunked(
     max_chars: int = MAX_CHARS_PER_CALL,
     overlap: int = CHUNK_OVERLAP,
     on_batch: Callable[[int, int], None] | None = None,
+    episodic_examples: list[dict] | None = None,
 ) -> ChunkedExtraction:
     """Like extract_requirements, but safe for long sources. If one call fails the error propagates
     (calls that already finished stay recorded in agent_runs)."""
@@ -123,7 +150,7 @@ def extract_requirements_chunked(
             job_id=job_id,
             agent="agent1_extract",
             prompt_version=PROMPT_VERSION,
-            messages=build_messages(batch),
+            messages=build_messages(batch, episodic_examples=episodic_examples),
             schema=ExtractionOutput,
         )
         runs.append(run)

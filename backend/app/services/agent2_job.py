@@ -10,8 +10,9 @@ from sqlalchemy import select
 from app.agents import agent2_plan
 from app.agents.agent2_plan import PlanningContext
 from app.audit import write_audit
-from app.db.models import Job, Project, Requirement, Source
+from app.db.models import Job, Project, Source
 from app.db.session import SessionLocal
+from app.memory.episodic import get_requirement_corrections
 from app.services.jobs import JobContext, PermanentJobError, register
 from app.services.planning import get_approved_requirements, save_draft_plan
 
@@ -36,10 +37,10 @@ def _load(job_id: int) -> tuple[int, str, str, list[dict], PlanningContext]:
         transcript = db.scalar(
             select(Source.content_text).where(Source.project_id == project.id, Source.kind == "transcript")
         )
+        corrections = get_requirement_corrections(db, project.id)
         pm_decisions = tuple(
-            f"Requirement {r['id']}: {r['pm_comment']}"
-            for r in requirements
-            if r.get("pm_comment")
+            f"Requirement '{c['text']}' was {c['decision']}: {c['pm_comment']}"
+            for c in corrections
         )
         return (
             project.id,

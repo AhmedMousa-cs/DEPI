@@ -1,0 +1,1258 @@
+{
+  "source_batches": {
+    "batch1": "/repo/evals/m4_eval_20261205T140121Z/raw",
+    "batch2": "/repo/evals/m4_eval_20261205T141308Z/raw"
+  },
+  "total_run_files": 24,
+  "successful_runs": 16,
+  "failed_runs": 8,
+  "conditions": [
+    "A",
+    "B",
+    "C"
+  ],
+  "aggregates": {
+    "A": {
+      "condition": "A",
+      "label": "v4, no episodic (baseline)",
+      "n_ok": 5,
+      "n_failed": 3,
+      "distinct_outputs": 5,
+      "per_run": {
+        "batch1:A_rep1": {
+          "n_items": 18,
+          "output_hash": "c11cf8210a5f",
+          "precision": 0.7778,
+          "recall": 0.9333,
+          "f1": 0.8485,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6667,
+          "text_precision": 0.6111,
+          "adjusted_precision": 0.7778,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch1:A_rep2": {
+          "n_items": 25,
+          "output_hash": "5103a0f690b7",
+          "precision": 0.56,
+          "recall": 0.9333,
+          "f1": 0.7,
+          "exact_quote_accuracy": 0.76,
+          "unsupported_requirements": 6,
+          "fabricated_quotes": 6,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 3,
+            "prefixed": 6,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.52,
+          "adjusted_precision": 0.56,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch2:A_rep1": {
+          "n_items": 18,
+          "output_hash": "b33c1017689d",
+          "precision": 0.7778,
+          "recall": 0.9333,
+          "f1": 0.8485,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5556,
+          "adjusted_precision": 0.7778,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch2:A_rep2": {
+          "n_items": 18,
+          "output_hash": "e520a9a66269",
+          "precision": 0.7778,
+          "recall": 0.9333,
+          "f1": 0.8485,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5556,
+          "adjusted_precision": 0.7778,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch2:A_rep3": {
+          "n_items": 25,
+          "output_hash": "70ba736ff9ba",
+          "precision": 0.56,
+          "recall": 0.9333,
+          "f1": 0.7,
+          "exact_quote_accuracy": 0.76,
+          "unsupported_requirements": 6,
+          "fabricated_quotes": 6,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 3,
+            "prefixed": 6,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.52,
+          "adjusted_precision": 0.56,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        }
+      },
+      "metrics": {
+        "precision": {
+          "mean": 0.6907,
+          "stdev": 0.1067,
+          "min": 0.56,
+          "max": 0.7778,
+          "values": [
+            0.7778,
+            0.56,
+            0.7778,
+            0.7778,
+            0.56
+          ],
+          "ci95": [
+            0.6036,
+            0.7778
+          ]
+        },
+        "recall": {
+          "mean": 0.9333,
+          "stdev": 0.0,
+          "min": 0.9333,
+          "max": 0.9333,
+          "values": [
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333
+          ],
+          "ci95": [
+            0.9333,
+            0.9333
+          ]
+        },
+        "f1": {
+          "mean": 0.7891,
+          "stdev": 0.0727,
+          "min": 0.7,
+          "max": 0.8485,
+          "values": [
+            0.8485,
+            0.7,
+            0.8485,
+            0.8485,
+            0.7
+          ],
+          "ci95": [
+            0.7297,
+            0.8485
+          ]
+        },
+        "exact_quote_accuracy": {
+          "mean": 0.904,
+          "stdev": 0.1176,
+          "min": 0.76,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.76,
+            1.0,
+            1.0,
+            0.76
+          ],
+          "ci95": [
+            0.808,
+            1.0
+          ]
+        },
+        "unsupported_requirements": {
+          "mean": 2.4,
+          "stdev": 2.9394,
+          "min": 0,
+          "max": 6,
+          "values": [
+            0,
+            6,
+            0,
+            0,
+            6
+          ],
+          "ci95": [
+            0.0,
+            4.8
+          ]
+        },
+        "fabricated_quotes": {
+          "mean": 2.4,
+          "stdev": 2.9394,
+          "min": 0,
+          "max": 6,
+          "values": [
+            0,
+            6,
+            0,
+            0,
+            6
+          ],
+          "ci95": [
+            0.0,
+            4.8
+          ]
+        },
+        "copied_from_episodic": {
+          "mean": 0,
+          "stdev": 0.0,
+          "min": 0,
+          "max": 0,
+          "values": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "text_recall": {
+          "mean": 0.6133,
+          "stdev": 0.0267,
+          "min": 0.6,
+          "max": 0.6667,
+          "values": [
+            0.6667,
+            0.6,
+            0.6,
+            0.6,
+            0.6
+          ],
+          "ci95": [
+            0.6,
+            0.64
+          ]
+        },
+        "text_precision": {
+          "mean": 0.5525,
+          "stdev": 0.0334,
+          "min": 0.52,
+          "max": 0.6111,
+          "values": [
+            0.6111,
+            0.52,
+            0.5556,
+            0.5556,
+            0.52
+          ],
+          "ci95": [
+            0.5271,
+            0.5818
+          ]
+        },
+        "adjusted_precision": {
+          "mean": 0.6907,
+          "stdev": 0.1067,
+          "min": 0.56,
+          "max": 0.7778,
+          "values": [
+            0.7778,
+            0.56,
+            0.7778,
+            0.7778,
+            0.56
+          ],
+          "ci95": [
+            0.6036,
+            0.7778
+          ]
+        }
+      },
+      "failures": [
+        {
+          "batch": "batch2",
+          "file": "A_rep4.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197682, Requested 2584. Please try again in 1m54.912s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        },
+        {
+          "batch": "batch2",
+          "file": "A_rep5.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197680, Requested 2584. Please try again in 1m54.048s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        },
+        {
+          "batch": "batch2",
+          "file": "A_rep6.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197678, Requested 2522. Please try again in 1m26.4s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        }
+      ],
+      "unsupported_kinds_total": {
+        "elided": 6,
+        "prefixed": 12,
+        "paraphrase": 0,
+        "fabricated": 0
+      },
+      "n_items_values": [
+        18,
+        25,
+        18,
+        18,
+        25
+      ],
+      "forbidden_union": [],
+      "copied_union": 0
+    },
+    "B": {
+      "condition": "B",
+      "label": "v5, episodic (verbatim examples)",
+      "n_ok": 5,
+      "n_failed": 3,
+      "distinct_outputs": 5,
+      "per_run": {
+        "batch1:B_rep1": {
+          "n_items": 19,
+          "output_hash": "d8cc9c041a56",
+          "precision": 0.7895,
+          "recall": 0.9333,
+          "f1": 0.8554,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5789,
+          "adjusted_precision": 0.7368,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": []
+        },
+        "batch1:B_rep2": {
+          "n_items": 22,
+          "output_hash": "43d7c04279b1",
+          "precision": 0.6818,
+          "recall": 0.9333,
+          "f1": 0.788,
+          "exact_quote_accuracy": 0.8636,
+          "unsupported_requirements": 3,
+          "fabricated_quotes": 3,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 3,
+            "prefixed": 3,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5455,
+          "adjusted_precision": 0.6364,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": []
+        },
+        "batch2:B_rep1": {
+          "n_items": 19,
+          "output_hash": "b4ca031db643",
+          "precision": 0.7895,
+          "recall": 0.9333,
+          "f1": 0.8554,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5789,
+          "adjusted_precision": 0.7368,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": []
+        },
+        "batch2:B_rep2": {
+          "n_items": 22,
+          "output_hash": "f29bdcb431b5",
+          "precision": 0.6818,
+          "recall": 0.9333,
+          "f1": 0.788,
+          "exact_quote_accuracy": 0.8636,
+          "unsupported_requirements": 3,
+          "fabricated_quotes": 3,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 3,
+            "prefixed": 3,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5455,
+          "adjusted_precision": 0.6364,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": []
+        },
+        "batch2:B_rep3": {
+          "n_items": 20,
+          "output_hash": "daf03041d3dd",
+          "precision": 0.75,
+          "recall": 0.9333,
+          "f1": 0.8317,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 1,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.55,
+          "adjusted_precision": 0.7,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": [
+            "F01"
+          ]
+        }
+      },
+      "metrics": {
+        "precision": {
+          "mean": 0.7385,
+          "stdev": 0.0485,
+          "min": 0.6818,
+          "max": 0.7895,
+          "values": [
+            0.7895,
+            0.6818,
+            0.7895,
+            0.6818,
+            0.75
+          ],
+          "ci95": [
+            0.6954,
+            0.7816
+          ]
+        },
+        "recall": {
+          "mean": 0.9333,
+          "stdev": 0.0,
+          "min": 0.9333,
+          "max": 0.9333,
+          "values": [
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333
+          ],
+          "ci95": [
+            0.9333,
+            0.9333
+          ]
+        },
+        "f1": {
+          "mean": 0.8237,
+          "stdev": 0.0304,
+          "min": 0.788,
+          "max": 0.8554,
+          "values": [
+            0.8554,
+            0.788,
+            0.8554,
+            0.788,
+            0.8317
+          ],
+          "ci95": [
+            0.7967,
+            0.8507
+          ]
+        },
+        "exact_quote_accuracy": {
+          "mean": 0.9454,
+          "stdev": 0.0668,
+          "min": 0.8636,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.8636,
+            1.0,
+            0.8636,
+            1.0
+          ],
+          "ci95": [
+            0.8909,
+            1.0
+          ]
+        },
+        "unsupported_requirements": {
+          "mean": 1.2,
+          "stdev": 1.4697,
+          "min": 0,
+          "max": 3,
+          "values": [
+            0,
+            3,
+            0,
+            3,
+            0
+          ],
+          "ci95": [
+            0.0,
+            2.4
+          ]
+        },
+        "fabricated_quotes": {
+          "mean": 1.2,
+          "stdev": 1.4697,
+          "min": 0,
+          "max": 3,
+          "values": [
+            0,
+            3,
+            0,
+            3,
+            0
+          ],
+          "ci95": [
+            0.0,
+            2.4
+          ]
+        },
+        "copied_from_episodic": {
+          "mean": 0.2,
+          "stdev": 0.4,
+          "min": 0,
+          "max": 1,
+          "values": [
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "ci95": [
+            0.0,
+            0.6
+          ]
+        },
+        "text_recall": {
+          "mean": 0.6,
+          "stdev": 0.0,
+          "min": 0.6,
+          "max": 0.6,
+          "values": [
+            0.6,
+            0.6,
+            0.6,
+            0.6,
+            0.6
+          ],
+          "ci95": [
+            0.6,
+            0.6
+          ]
+        },
+        "text_precision": {
+          "mean": 0.5598,
+          "stdev": 0.0157,
+          "min": 0.5455,
+          "max": 0.5789,
+          "values": [
+            0.5789,
+            0.5455,
+            0.5789,
+            0.5455,
+            0.55
+          ],
+          "ci95": [
+            0.5464,
+            0.5731
+          ]
+        },
+        "adjusted_precision": {
+          "mean": 0.6893,
+          "stdev": 0.0452,
+          "min": 0.6364,
+          "max": 0.7368,
+          "values": [
+            0.7368,
+            0.6364,
+            0.7368,
+            0.6364,
+            0.7
+          ],
+          "ci95": [
+            0.6491,
+            0.7294
+          ]
+        }
+      },
+      "failures": [
+        {
+          "batch": "batch2",
+          "file": "B_rep4.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197684, Requested 2795. Please try again in 3m26.928s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        },
+        {
+          "batch": "batch2",
+          "file": "B_rep5.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197681, Requested 2842. Please try again in 3m45.936s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        },
+        {
+          "batch": "batch2",
+          "file": "B_rep6.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197676, Requested 2904. Please try again in 4m10.559999999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        }
+      ],
+      "unsupported_kinds_total": {
+        "elided": 6,
+        "prefixed": 6,
+        "paraphrase": 0,
+        "fabricated": 0
+      },
+      "n_items_values": [
+        19,
+        22,
+        19,
+        22,
+        20
+      ],
+      "forbidden_union": [
+        "F01"
+      ],
+      "copied_union": 1
+    },
+    "C": {
+      "condition": "C",
+      "label": "v5, no episodic (prompt-text control)",
+      "n_ok": 6,
+      "n_failed": 2,
+      "distinct_outputs": 6,
+      "per_run": {
+        "batch1:C_rep1": {
+          "n_items": 19,
+          "output_hash": "8dee4ee7c20f",
+          "precision": 0.7895,
+          "recall": 0.9333,
+          "f1": 0.8554,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5789,
+          "adjusted_precision": 0.7368,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": []
+        },
+        "batch1:C_rep2": {
+          "n_items": 27,
+          "output_hash": "b3ff7f6033f0",
+          "precision": 0.5185,
+          "recall": 0.9333,
+          "f1": 0.6666,
+          "exact_quote_accuracy": 0.7407,
+          "unsupported_requirements": 7,
+          "fabricated_quotes": 7,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 7,
+            "prefixed": 7,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.4815,
+          "adjusted_precision": 0.5185,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch2:C_rep1": {
+          "n_items": 26,
+          "output_hash": "c23a3dcd8776",
+          "precision": 0.5385,
+          "recall": 0.9333,
+          "f1": 0.6829,
+          "exact_quote_accuracy": 0.7692,
+          "unsupported_requirements": 6,
+          "fabricated_quotes": 6,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 6,
+            "prefixed": 6,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6667,
+          "text_precision": 0.5385,
+          "adjusted_precision": 0.5385,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch2:C_rep2": {
+          "n_items": 19,
+          "output_hash": "5b66870fbed3",
+          "precision": 0.7895,
+          "recall": 0.9333,
+          "f1": 0.8554,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.7333,
+          "text_precision": 0.6842,
+          "adjusted_precision": 0.7368,
+          "distinct_expected": 14,
+          "duplicate_items": 1,
+          "forbidden_extracted": []
+        },
+        "batch2:C_rep3": {
+          "n_items": 18,
+          "output_hash": "1c0c5cf8bfe5",
+          "precision": 0.7778,
+          "recall": 0.9333,
+          "f1": 0.8485,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6667,
+          "text_precision": 0.6111,
+          "adjusted_precision": 0.7778,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        },
+        "batch2:C_rep4": {
+          "n_items": 18,
+          "output_hash": "09ed7a226d5b",
+          "precision": 0.7778,
+          "recall": 0.9333,
+          "f1": 0.8485,
+          "exact_quote_accuracy": 1.0,
+          "unsupported_requirements": 0,
+          "fabricated_quotes": 0,
+          "copied_from_episodic": 0,
+          "unsupported_kinds": {
+            "elided": 0,
+            "prefixed": 0,
+            "paraphrase": 0,
+            "fabricated": 0
+          },
+          "text_recall": 0.6,
+          "text_precision": 0.5556,
+          "adjusted_precision": 0.7778,
+          "distinct_expected": 14,
+          "duplicate_items": 0,
+          "forbidden_extracted": []
+        }
+      },
+      "metrics": {
+        "precision": {
+          "mean": 0.6986,
+          "stdev": 0.1205,
+          "min": 0.5185,
+          "max": 0.7895,
+          "values": [
+            0.7895,
+            0.5185,
+            0.5385,
+            0.7895,
+            0.7778,
+            0.7778
+          ],
+          "ci95": [
+            0.6083,
+            0.7856
+          ]
+        },
+        "recall": {
+          "mean": 0.9333,
+          "stdev": 0.0,
+          "min": 0.9333,
+          "max": 0.9333,
+          "values": [
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333,
+            0.9333
+          ],
+          "ci95": [
+            0.9333,
+            0.9333
+          ]
+        },
+        "f1": {
+          "mean": 0.7929,
+          "stdev": 0.0837,
+          "min": 0.6666,
+          "max": 0.8554,
+          "values": [
+            0.8554,
+            0.6666,
+            0.6829,
+            0.8554,
+            0.8485,
+            0.8485
+          ],
+          "ci95": [
+            0.7299,
+            0.8531
+          ]
+        },
+        "exact_quote_accuracy": {
+          "mean": 0.9183,
+          "stdev": 0.1158,
+          "min": 0.7407,
+          "max": 1.0,
+          "values": [
+            1.0,
+            0.7407,
+            0.7692,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "ci95": [
+            0.8319,
+            1.0
+          ]
+        },
+        "unsupported_requirements": {
+          "mean": 2.1667,
+          "stdev": 3.0777,
+          "min": 0,
+          "max": 7,
+          "values": [
+            0,
+            7,
+            6,
+            0,
+            0,
+            0
+          ],
+          "ci95": [
+            0.0,
+            4.5
+          ]
+        },
+        "fabricated_quotes": {
+          "mean": 2.1667,
+          "stdev": 3.0777,
+          "min": 0,
+          "max": 7,
+          "values": [
+            0,
+            7,
+            6,
+            0,
+            0,
+            0
+          ],
+          "ci95": [
+            0.0,
+            4.5
+          ]
+        },
+        "copied_from_episodic": {
+          "mean": 0,
+          "stdev": 0.0,
+          "min": 0,
+          "max": 0,
+          "values": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "text_recall": {
+          "mean": 0.6444,
+          "stdev": 0.0497,
+          "min": 0.6,
+          "max": 0.7333,
+          "values": [
+            0.6,
+            0.6,
+            0.6667,
+            0.7333,
+            0.6667,
+            0.6
+          ],
+          "ci95": [
+            0.6111,
+            0.6889
+          ]
+        },
+        "text_precision": {
+          "mean": 0.575,
+          "stdev": 0.0628,
+          "min": 0.4815,
+          "max": 0.6842,
+          "values": [
+            0.5789,
+            0.4815,
+            0.5385,
+            0.6842,
+            0.6111,
+            0.5556
+          ],
+          "ci95": [
+            0.5278,
+            0.6263
+          ]
+        },
+        "adjusted_precision": {
+          "mean": 0.681,
+          "stdev": 0.1093,
+          "min": 0.5185,
+          "max": 0.7778,
+          "values": [
+            0.7368,
+            0.5185,
+            0.5385,
+            0.7368,
+            0.7778,
+            0.7778
+          ],
+          "ci95": [
+            0.5979,
+            0.7641
+          ]
+        }
+      },
+      "failures": [
+        {
+          "batch": "batch2",
+          "file": "C_rep5.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197679, Requested 2597. Please try again in 1m59.232s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        },
+        {
+          "batch": "batch2",
+          "file": "C_rep6.json",
+          "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197677, Requested 2597. Please try again in 1m58.368s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+        }
+      ],
+      "unsupported_kinds_total": {
+        "elided": 13,
+        "prefixed": 13,
+        "paraphrase": 0,
+        "fabricated": 0
+      },
+      "n_items_values": [
+        19,
+        27,
+        26,
+        19,
+        18,
+        18
+      ],
+      "forbidden_union": [],
+      "copied_union": 0
+    }
+  },
+  "comparisons": {
+    "A_vs_B": {
+      "precision": {
+        "left_mean": 0.6907,
+        "right_mean": 0.7385,
+        "difference": 0.0478,
+        "difference_ci95": [
+          -0.0529,
+          0.1565
+        ]
+      },
+      "recall": {
+        "left_mean": 0.9333,
+        "right_mean": 0.9333,
+        "difference": 0.0,
+        "difference_ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "f1": {
+        "left_mean": 0.7891,
+        "right_mean": 0.8237,
+        "difference": 0.0346,
+        "difference_ci95": [
+          -0.0308,
+          0.1075
+        ]
+      },
+      "exact_quote_accuracy": {
+        "left_mean": 0.904,
+        "right_mean": 0.9454,
+        "difference": 0.0414,
+        "difference_ci95": [
+          -0.0818,
+          0.1647
+        ]
+      },
+      "unsupported_requirements": {
+        "left_mean": 2.4,
+        "right_mean": 1.2,
+        "difference": -1.2,
+        "difference_ci95": [
+          -4.2,
+          1.8
+        ]
+      },
+      "fabricated_quotes": {
+        "left_mean": 2.4,
+        "right_mean": 1.2,
+        "difference": -1.2,
+        "difference_ci95": [
+          -4.2,
+          1.8
+        ]
+      },
+      "copied_from_episodic": {
+        "left_mean": 0,
+        "right_mean": 0.2,
+        "difference": 0.2,
+        "difference_ci95": [
+          0.0,
+          0.6
+        ]
+      },
+      "adjusted_precision": {
+        "left_mean": 0.6907,
+        "right_mean": 0.6893,
+        "difference": -0.0014,
+        "difference_ci95": [
+          -0.1012,
+          0.0984
+        ]
+      }
+    },
+    "A_vs_C": {
+      "precision": {
+        "left_mean": 0.6907,
+        "right_mean": 0.6986,
+        "difference": 0.0079,
+        "difference_ci95": [
+          -0.1226,
+          0.1385
+        ]
+      },
+      "recall": {
+        "left_mean": 0.9333,
+        "right_mean": 0.9333,
+        "difference": 0.0,
+        "difference_ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "f1": {
+        "left_mean": 0.7891,
+        "right_mean": 0.7929,
+        "difference": 0.0038,
+        "difference_ci95": [
+          -0.0861,
+          0.0935
+        ]
+      },
+      "exact_quote_accuracy": {
+        "left_mean": 0.904,
+        "right_mean": 0.9183,
+        "difference": 0.0143,
+        "difference_ci95": [
+          -0.1202,
+          0.1488
+        ]
+      },
+      "unsupported_requirements": {
+        "left_mean": 2.4,
+        "right_mean": 2.1667,
+        "difference": -0.2333,
+        "difference_ci95": [
+          -3.6333,
+          3.3
+        ]
+      },
+      "fabricated_quotes": {
+        "left_mean": 2.4,
+        "right_mean": 2.1667,
+        "difference": -0.2333,
+        "difference_ci95": [
+          -3.6667,
+          3.3
+        ]
+      },
+      "copied_from_episodic": {
+        "left_mean": 0,
+        "right_mean": 0,
+        "difference": 0,
+        "difference_ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "adjusted_precision": {
+        "left_mean": 0.6907,
+        "right_mean": 0.681,
+        "difference": -0.0096,
+        "difference_ci95": [
+          -0.1331,
+          0.1174
+        ]
+      }
+    },
+    "C_vs_B": {
+      "precision": {
+        "left_mean": 0.6986,
+        "right_mean": 0.7385,
+        "difference": 0.0399,
+        "difference_ci95": [
+          -0.0588,
+          0.1511
+        ]
+      },
+      "recall": {
+        "left_mean": 0.9333,
+        "right_mean": 0.9333,
+        "difference": 0.0,
+        "difference_ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "f1": {
+        "left_mean": 0.7929,
+        "right_mean": 0.8237,
+        "difference": 0.0308,
+        "difference_ci95": [
+          -0.037,
+          0.1061
+        ]
+      },
+      "exact_quote_accuracy": {
+        "left_mean": 0.9183,
+        "right_mean": 0.9454,
+        "difference": 0.0271,
+        "difference_ci95": [
+          -0.0818,
+          0.1361
+        ]
+      },
+      "unsupported_requirements": {
+        "left_mean": 2.1667,
+        "right_mean": 1.2,
+        "difference": -0.9667,
+        "difference_ci95": [
+          -3.9,
+          1.8
+        ]
+      },
+      "fabricated_quotes": {
+        "left_mean": 2.1667,
+        "right_mean": 1.2,
+        "difference": -0.9667,
+        "difference_ci95": [
+          -3.9,
+          1.8
+        ]
+      },
+      "copied_from_episodic": {
+        "left_mean": 0,
+        "right_mean": 0.2,
+        "difference": 0.2,
+        "difference_ci95": [
+          0.0,
+          0.6
+        ]
+      },
+      "adjusted_precision": {
+        "left_mean": 0.681,
+        "right_mean": 0.6893,
+        "difference": 0.0082,
+        "difference_ci95": [
+          -0.0817,
+          0.1058
+        ]
+      }
+    }
+  },
+  "diagnostic_note": "text_recall/text_precision compare extracted requirement TEXT to golden TEXT (similarity >= 0.6). Diagnostic only; the official metric is quote matching in evals/metrics.py."
+}

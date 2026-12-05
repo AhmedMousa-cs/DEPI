@@ -1,0 +1,6 @@
+{
+  "status": " M backend/app/agents/agent1_extract.py\r\n M backend/app/memory/__init__.py\r\n M backend/app/services/agent1_job.py\r\n M backend/app/services/agent2_job.py\r\n M backend/tests/test_agent2_job.py\r\n?? backend/app/agents/prompts/agent1_extract_v5.md\r\n?? backend/app/memory/episodic.py\r\n?? backend/tests/test_episodic_memory.py\r\n?? evals/m4_eval_20261205T140121Z/\r\n?? evals/m4_eval_20261205T141308Z/\r\n",
+  "commit": "5595c254cc86001390ee13b602153198ee68d25c",
+  "recorded_at": "2026-12-05T14:13:09.9185048Z",
+  "short": "5595c25"
+}

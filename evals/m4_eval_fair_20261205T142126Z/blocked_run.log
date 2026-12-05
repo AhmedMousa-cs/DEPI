@@ -1,0 +1,10 @@
+ Container depi-db-1 Running 
+ Container depi-db-1 Waiting 
+ Container depi-db-1 Healthy 
+ Container depi-api-run-ba0585219327 Creating 
+ Container depi-api-run-ba0585219327 Created 
+[1/1] condition=B rep=1 prompt=agent1_extract_v5 episodic=True
+    FAILED: LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 197342, Requested 2863. Please try again in 1m28.56s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}
+
+wrote: /repo/evals/m4_eval_fair_20261205T142126Z/comparison.json
+wrote: /repo/evals/m4_eval_fair_20261205T142126Z/summary.md

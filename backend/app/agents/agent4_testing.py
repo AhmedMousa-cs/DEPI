@@ -81,7 +81,8 @@ class InMemoryPlanStore:
     """Same contract as DbPlanStore, no database. Records what the agent saved."""
 
     def __init__(self, snapshot: dict, *, brief: dict | None = None, team: list[dict] | None = None,
-                 requirement_ids=(1,), approved_risks: list[dict] | None = None, approved_snapshot: dict | None = None):
+                 requirement_ids=(1,), approved_risks: list[dict] | None = None, approved_snapshot: dict | None = None,
+                 notes: list[dict] | None = None):
         self._snap = copy.deepcopy(snapshot)
         self._brief = brief or {"project": {"name": "Demo", "goal": "g", "status": "planning"},
                                 "brief_untrusted": [], "injection_flags": []}
@@ -90,6 +91,7 @@ class InMemoryPlanStore:
         self._requirements = set(requirement_ids)
         self._approved_risks = approved_risks or []
         self._approved_snapshot = approved_snapshot
+        self._notes = list(notes or [])
         self.agent_risks: list[RiskDraft] = []
         self.rule_risks: list[Any] = []
         self.reviews: list[tuple[PlanReviewDraft, str]] = []
@@ -123,6 +125,16 @@ class InMemoryPlanStore:
         if base is None:
             return {"initial": True, "summary": {"changes": 0}, "changes": []}
         return {"against_version": 1, **diff_snapshots(base, self._snap)}
+
+    def search_notes(self, project_id, query, limit=5):
+        if project_id != self._snap["project"]["id"]:
+            return []
+        terms = [t.lower() for t in (query or "").split() if t]
+        if not terms:
+            return []
+        hits = [n for n in self._notes
+                if any(t in f"{n.get('title', '')} {n.get('snippet', '')}".lower() for t in terms)]
+        return hits[:max(1, min(limit, 20))]
 
     def _validate(self, risks):
         tasks = {t["id"] for t in self._snap["tasks"]}

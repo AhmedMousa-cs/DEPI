@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app.db.models import PlanVersion, Project, Risk, Source, TeamMember
 from app.db.session import SessionLocal
+from app.memory.retrieval import search_project_notes
 from app.schemas.plan import PlanReviewDraft, RiskDraft
 from app.services import plan_versions as pvs
 from app.services.injection_guard import detect_injection, wrap_untrusted
@@ -69,6 +70,10 @@ class DbPlanStore:
                     return {"initial": True, "summary": {"changes": 0}, "changes": [], "note": "no approved version yet"}
                 return {"against_version": base.version, **pvs.diff_snapshots(base.snapshot, pv.snapshot)}
             return {"against_version": pv.base_version, **(pv.diff_from_prev or {})}
+
+    def search_notes(self, project_id: int, query: str, limit: int = 5) -> list[dict]:
+        with SessionLocal() as db:
+            return search_project_notes(db, project_id, query, limit=limit)
 
     def save_agent_risks(self, project_id: int, plan_version_id: int, risks: list[RiskDraft], run_id: int | None) -> dict:
         with SessionLocal() as db:

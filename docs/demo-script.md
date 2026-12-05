@@ -205,7 +205,8 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 5. The feed shows the post with its type, status and task badge; the linked task turns **blocked**
    for execution tracking. The published plan does not change.
 6. Open the bell (**🔔**) in the top bar: **Critical Blocker Reported**, recorded against the
-   project. Clicking marks it read.
+   project. Clicking marks it read and navigates to the linked tab (Decision center for a
+   supervisor recommendation, Updates for an execution event).
 
 > "The interpreter classifies the text — LLM first, deterministic fallback — but it can only flag
 > execution state and notify the PM. It cannot move a date."
@@ -306,8 +307,8 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 
 Be straight about the remaining gaps:
 
-- **No Agent 5 / portfolio-level supervisor.** Risks and health are computed across projects, but no
-  agent sits above the portfolio and proposes cross-project actions.
+- **No Agent 5 / autonomous portfolio supervisor.** Portfolio supervision is a deterministic rule
+  layer: it surfaces evidence and recommended next steps, but every disposition remains a PM decision.
 - **No automatic event → rebuild.** A blocker notifies the PM and marks execution state; the PM
   chooses rebuild or a decision. That is deliberate: autonomous agents never move a published plan.
 - **Polling, not push.** Updates and notifications refresh by polling (no WebSocket/SSE), and

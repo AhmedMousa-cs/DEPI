@@ -10,6 +10,7 @@ from app.auth.dependencies import require_role
 from app.db.models import AgentRun, Decision, Requirement, User
 from app.db.session import get_db
 from app.observability.langfuse import send_pm_score
+from app.services.knowledge_graph_job import safe_enqueue_rebuild
 from app.services.coverage_gaps import latest_gap_payload, latest_gap_report, project_gaps, run_llm_gap_analysis
 from app.schemas.review import (
     BulkRequirementDecision,
@@ -176,6 +177,7 @@ def decide_requirements_bulk(
                    "comment": body.comment or None},
         )
         updated.append(req)
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="requirement_decided", created_by=user.id)
     db.commit()
     for req in updated:
         db.refresh(req)
@@ -224,6 +226,7 @@ def decide_requirement(
         after={**_snapshot(req), "project_id": project_id, "comment": body.comment or None},
     )
     run_id = req.run_id
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="requirement_decided", created_by=user.id)
     db.commit()
 
     # Best-effort quality signal for Langfuse; it can never fail the request.

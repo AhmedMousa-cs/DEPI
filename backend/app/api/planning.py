@@ -15,6 +15,7 @@ from app.auth.dependencies import require_project_access, require_role
 from app.db.models import AgentRun, Decision, Task, TaskDependency, User, UserStory
 from app.db.session import get_db
 from app.observability.langfuse import send_pm_score
+from app.services.knowledge_graph_job import safe_enqueue_rebuild
 from app.schemas.planning import (
     BulkPlanDecision,
     CoverageOut,
@@ -218,6 +219,7 @@ def decide_stories_bulk(
             _cascade_reject_story_tasks(db, project_id, story, comment=body.comment, user=user)
         updated.append(story)
     maybe_resume_planning_review(db, project_id)
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="story_decided", created_by=user.id)
     db.commit()
     for story in updated:
         db.refresh(story)
@@ -248,6 +250,7 @@ def decide_story(
 
     run_id = story.run_id
     maybe_resume_planning_review(db, project_id)
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="story_decided", created_by=user.id)
     db.commit()
     send_pm_score(
         trace_id=_trace_id(db, run_id),
@@ -336,6 +339,7 @@ def decide_tasks_bulk(
         _apply_task_decision(db, project_id, user, task, decision=body.decision, comment=body.comment, bulk=True)
         updated.append(task)
     maybe_resume_planning_review(db, project_id)
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="task_decided", created_by=user.id)
     db.commit()
     return [_task_out(db, t) for t in updated]
 
@@ -362,6 +366,7 @@ def decide_task(
 
     run_id = task.run_id
     maybe_resume_planning_review(db, project_id)
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="task_decided", created_by=user.id)
     db.commit()
     send_pm_score(
         trace_id=_trace_id(db, run_id),

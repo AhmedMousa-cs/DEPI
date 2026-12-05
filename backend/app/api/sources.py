@@ -10,6 +10,7 @@ from app.config import settings
 from app.db.models import Source, User
 from app.db.session import get_db
 from app.ingest.extractors import IngestError, clean_text, extract_text
+from app.services.knowledge_graph_job import safe_enqueue_rebuild
 from app.services.plan_versions import current_approved
 from app.services.stale_markers import add_stale_marker
 from app.schemas.source import SourceDetail, SourceOut
@@ -109,6 +110,8 @@ def create_source(
             "phase": source.phase,
         },
     )
+    # Best-effort: a new source can add concepts/links to this project's graph. Never fails the upload.
+    safe_enqueue_rebuild(db, project_id=project.id, trigger="source_added", created_by=user.id)
     db.commit()
     db.refresh(source)
     return _out(source)

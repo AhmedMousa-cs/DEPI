@@ -12,6 +12,7 @@ from app.schemas.changes import ChangeRequestOut
 from app.schemas.events import ExecutionEventCreate, ExecutionEventOut
 from app.services.changes import ChangeError, propose_task_change
 from app.services.event_interpreter import interpret_execution_event
+from app.services.knowledge_graph_job import safe_enqueue_rebuild
 from app.services.plan_versions import current_approved
 from app.services.stale_markers import add_stale_marker, event_stale_stage
 from pydantic import BaseModel, ConfigDict, Field
@@ -85,6 +86,7 @@ def create_event(
                                   severity=event.severity)
         add_stale_marker(db, project_id=project_id, stage=stage,
                          reason=f"Execution event {event.id}: {event.summary}")
+    safe_enqueue_rebuild(db, project_id=project_id, trigger="event_created", created_by=user.id)
 
     db.commit()
     db.refresh(event)

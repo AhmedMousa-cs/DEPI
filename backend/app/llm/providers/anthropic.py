@@ -12,6 +12,8 @@ class AnthropicProvider:
         )
         if not self.api_key or self.api_key == "dummy-key-for-tests":
             raise LLMConfigurationError("Missing or invalid ANTHROPIC_API_KEY")
+        self.timeout = float(getattr(settings, "llm_timeout_seconds", 60) or 60)
+        self.max_retries = max(0, int(getattr(settings, "llm_max_retries", 2)))
 
     def _calculate_cost(self, input_tokens: int, output_tokens: int) -> float:
         input_cost = (input_tokens / 1000.0) * 0.003
@@ -30,7 +32,11 @@ class AnthropicProvider:
         except ImportError as e:
             raise LLMConfigurationError("anthropic package is not installed.") from e
 
-        client = anthropic.Anthropic(api_key=self.api_key)
+        client = anthropic.Anthropic(
+            api_key=self.api_key,
+            timeout=self.timeout,
+            max_retries=self.max_retries,
+        )
         system_prompt = ""
         formatted_messages = []
         for msg in messages:

@@ -143,11 +143,24 @@
           feedList.innerHTML = '<div class="empty"><p>No updates recorded yet.</p></div>';
           return;
         }
+        const canConvert = typeof isPM === "function" && isPM();
         feedList.innerHTML = updates.map(u => {
           const textContent = escHtml(u.raw_text || u.text || u.body || u.message || "");
           const rawType = u.event_type || u.type || "general";
           const isBlocker = rawType === "blocker_note" || rawType === "blocker";
           const typeBadgeClass = isBlocker ? "badge red" : rawType === "completion_claim" ? "badge green" : "badge blue";
+          const category = String(u.category || "general").toLowerCase();
+          const severity = String(u.severity || "low").toLowerCase();
+          const confidence = Number(u.confidence || 0);
+          const summary = u.summary || "";
+          const suggested = u.suggested_action || "";
+          const catBadgeClass = category === "blocker" ? "badge red"
+            : category === "delay" ? "badge"
+            : category === "scope_addition" ? "badge blue" : "badge";
+          const sevBadgeClass = (severity === "critical" || severity === "high") ? "badge red"
+            : severity === "medium" ? "badge" : "badge";
+          const confidenceBadge = confidence > 0
+            ? `<span class="badge">${Math.round(confidence * 100)}% conf.</span>` : "";
           const statusVal = (u.status || "").toLowerCase();
           const statusBadge = statusVal
             ? `<span class="badge ${statusVal === "blocked" ? "red" : ""}">${escHtml(statusVal)}</span>`
@@ -157,19 +170,44 @@
           const pmCommentHtml = pmComment
             ? `<div class="callout" style="margin-top:8px; padding:8px 10px; font-size:12px;"><b>PM Feedback:</b> ${escHtml(pmComment)}</div>`
             : "";
+          const summaryHtml = summary
+            ? `<div style="font-size:12.5px; font-weight:600; margin-bottom:4px;">${escHtml(summary)}</div>`
+            : "";
+          const suggestedHtml = suggested
+            ? `<div class="callout" style="margin-top:8px; padding:8px 10px; font-size:12px;"><b>Suggested action:</b> ${escHtml(suggested)}</div>`
+            : "";
+          const convertHtml = canConvert && u.target_task_id
+            ? `<div style="margin-top:8px;">
+                 <button class="btn btn-secondary btn-small" data-action="convert-event" data-event-id="${u.id}">Convert to change</button>
+                 <div id="convert-form-${u.id}" style="display:none; margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--bg);">
+                   <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px;">
+                     <div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:3px;">New end date</label><input type="date" id="convert-end-${u.id}" style="width:100%"></div>
+                     <div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:3px;">Estimate (hours)</label><input type="number" min="0.5" max="500" step="0.5" id="convert-est-${u.id}" style="width:100%"></div>
+                     <div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:3px;">Reason</label><input type="text" id="convert-reason-${u.id}" placeholder="Why this change?" style="width:100%"></div>
+                   </div>
+                   <button class="btn btn-primary btn-small" data-action="submit-convert" data-event-id="${u.id}" data-task-id="${u.target_task_id}" style="margin-top:8px;">Create change draft</button>
+                 </div>
+               </div>`
+            : "";
 
           return `
             <div class="project-row" style="display:block;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                   <span class="${typeBadgeClass}">${escHtml(rawType)}</span>
+                  <span class="${catBadgeClass}">category: ${escHtml(category)}</span>
+                  <span class="${sevBadgeClass}">severity: ${escHtml(severity)}</span>
+                  ${confidenceBadge}
                   ${statusBadge}
                   ${taskTag}
                 </div>
                 <span class="subtle" style="font-size:11px;">${escHtml(u.created_at || u.timestamp || "")}</span>
               </div>
+              ${summaryHtml}
               <div style="font-size:13px; white-space:pre-wrap;">${textContent}</div>
+              ${suggestedHtml}
               ${pmCommentHtml}
+              ${convertHtml}
             </div>
           `;
         }).join("");
@@ -182,6 +220,46 @@
     loadFeed();
 
     refreshBtn.addEventListener("click", () => loadFeed());
+
+    feedList.addEventListener("click", async (event) => {
+      const btn = event.target.closest("button[data-action]");
+      if (!btn) return;
+      const eventId = btn.getAttribute("data-event-id");
+      if (!eventId) return;
+
+      if (btn.getAttribute("data-action") === "convert-event") {
+        const form = card.querySelector(`#convert-form-${eventId}`);
+        if (form) form.style.display = form.style.display === "none" ? "block" : "none";
+        return;
+      }
+
+      if (btn.getAttribute("data-action") === "submit-convert") {
+        const endInput = card.querySelector(`#convert-end-${eventId}`);
+        const estInput = card.querySelector(`#convert-est-${eventId}`);
+        const reasonInput = card.querySelector(`#convert-reason-${eventId}`);
+        const payload = { task_id: Number(btn.getAttribute("data-task-id")) };
+        if (endInput && endInput.value) payload.end = endInput.value;
+        if (estInput && estInput.value) payload.estimate_hours = Number(estInput.value);
+        if (reasonInput && reasonInput.value.trim()) payload.reason = reasonInput.value.trim();
+        if (!payload.end && !payload.estimate_hours) {
+          showBanner("Set a new end date or an estimate before creating the change draft.", false);
+          return;
+        }
+        btn.disabled = true;
+        try {
+          await apiCall(`/projects/${projectId}/events/${eventId}/convert-to-change`, {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+          showBanner("Change draft created. Review it in Plan Review before it affects the live plan.", true);
+          await loadFeed();
+        } catch (e) {
+          showBanner("Failed to convert update: " + e.message, false);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+    });
 
     submitBtn.addEventListener("click", async () => {
       const text = textInput.value.trim();

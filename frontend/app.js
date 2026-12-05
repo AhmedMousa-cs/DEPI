@@ -586,7 +586,7 @@ function sidebar() {
 
 function topbar() {
   const crumb = state.page === "project" && state.project ? state.project.name || "Project" : "Portfolio";
-  const items = (state.notifications || []).map(n => `<div class="project-row" data-action="read-notification" data-id="${n.id}" style="cursor:pointer;padding:8px 10px;opacity:${n.is_read ? "0.65" : "1"}"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px"><span>${esc(n.title)}</span>${n.is_read ? "" : '<span class="badge blue">New</span>'}</div><div class="subtle" style="font-size:12px;margin-top:2px">${esc(n.body)}</div></div></div>`).join("");
+  const items = (state.notifications || []).map(n => `<div class="project-row" data-action="read-notification" data-id="${n.id}" data-link-tab="${esc(n.link_tab || "")}" data-project-id="${n.project_id || ""}" style="cursor:pointer;padding:8px 10px;opacity:${n.is_read ? "0.65" : "1"}"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px"><span>${esc(n.title)}</span>${n.is_read ? "" : '<span class="badge blue">New</span>'}</div><div class="subtle" style="font-size:12px;margin-top:2px">${esc(n.body)}</div></div></div>`).join("");
   const dropdown = state.notificationsOpen ? `<div class="card" style="position:absolute;right:0;top:calc(100% + 8px);width:340px;max-height:380px;overflow-y:auto;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.18)"><div class="card-body" style="padding:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Notifications</strong><span class="subtle" style="font-size:12px">${state.unreadNotificationsCount || 0} unread</span></div>${items ? `<div class="project-list">${items}</div>` : '<p class="subtle" style="margin:8px 0">No notifications yet.</p>'}</div></div>` : "";
   return `<header class="topbar"><div style="display:flex;gap:12px;align-items:center"><button class="btn btn-secondary btn-small mobile-menu" data-action="toggle-nav">☰</button><div class="crumb">NEXUS / <b>${esc(crumb)}</b></div></div><div class="top-actions" style="position:relative"><button class="btn btn-secondary btn-small" data-action="toggle-lang" title="Switch language">${state.lang === "ar" ? "EN" : "ع"}</button><button class="btn btn-secondary btn-small" data-action="toggle-theme" title="Toggle dark mode">${state.theme === "dark" ? "☀️" : "🌙"}</button><button class="btn btn-secondary btn-small" data-action="toggle-notifications" title="Notifications">🔔 <span class="badge">${state.unreadNotificationsCount || 0}</span></button>${dropdown}<span class="badge">${esc(state.me.role)}</span><span class="subtle">${esc(state.me.name)}</span><button class="btn btn-secondary btn-small" data-action="logout">${t("Sign out")}</button></div></header>`;
 }
@@ -829,11 +829,36 @@ const actions = {
   },
   "read-notification": async el => {
     const id = el.dataset.id;
+    const linkTab = el.dataset.linkTab || "";
+    const projectId = el.dataset.projectId || "";
     await apiFetch(`/notifications/${id}/read`, { method: "POST" });
     state.notifications = (state.notifications || []).map(n => String(n.id) === String(id) ? { ...n, is_read: true } : n);
     state.unreadNotificationsCount = state.notifications.filter(n => !n.is_read).length;
     state.notificationsOpen = false;
     render();
+
+    if (linkTab === "supervisor") {
+      resetProject();
+      const request = tabRequest;
+      const pf = pfState();
+      pf.tab = "decisions";
+      pf.recommendations = null;
+      render();
+      try {
+        await reloadProjects();
+        if (request === tabRequest) await loadPf();
+      } catch (e) {
+        if (request !== tabRequest || e.message === "unauthorized") return;
+        state.notice = { type: "error", text: e.message };
+        render();
+      }
+      return;
+    }
+
+    if (projectId) {
+      const tab = linkTab === "updates" ? "updates" : linkTab === "decisions" ? "decisions" : "overview";
+      await openProject(Number(projectId), tab);
+    }
   },
   "change-decide-4": async el => {
     const context = projectContext;

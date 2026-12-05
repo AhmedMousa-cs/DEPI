@@ -30,6 +30,30 @@ def test_every_tool_has_a_description_for_the_model():
     assert all(len(t.description) > 30 for t in tools_by_name().values())
 
 
+def test_search_project_notes_is_a_project_scoped_read_tool():
+    assert "search_project_notes" in READ_TOOL_NAMES
+    tools = tools_by_name()
+    assert "search_project_notes" in tools
+    props = set(tools["search_project_notes"].tool_call_schema.model_json_schema().get("properties", {}))
+    assert props == {"query"}
+
+    bundled = {t.name for t in build_plan_tools(InMemoryPlanStore(sample_snapshot()), bundled_reads=True)}
+    assert "search_project_notes" in bundled  # on-demand, even when the other reads are bundled
+
+
+def test_search_project_notes_uses_the_runtime_project_and_caps_its_results():
+    notes = [{"source": "Source", "title": f"Blocker {i}", "snippet": "API down", "created_at": None}
+             for i in range(7)]
+    out = run_tool("search_project_notes", {"query": "blocker"},
+                   store=InMemoryPlanStore(sample_snapshot(), notes=notes))
+    assert out["truncated"] is True and len(out["items"]) == 5
+    assert all(item["title"].startswith("Blocker") for item in out["items"])
+
+    other = run_tool("search_project_notes", {"query": "blocker"},
+                     store=InMemoryPlanStore(sample_snapshot(), notes=notes), project_id=999)
+    assert other == {"items": [], "truncated": False}
+
+
 def run_tool(name, args, store=None, project_id=1, version=1):
     """Execute a tool the way the agent does (ToolNode) with the given context."""
     from langchain.agents import create_agent
@@ -208,7 +232,7 @@ def test_bundled_evidence_carries_open_risks_and_the_approved_diff_within_payloa
     open_risk = {"id": 99, "title": "Downstream handoff", "severity": "high", "likelihood": "medium"}
     store = InMemoryPlanStore(successor, approved_snapshot=approved, brief=source, approved_risks=[open_risk])
     _, [(_, payload)] = _review_tool_steps(store, [(("get_review_evidence", {}),)], bundled_reads=True)
-    assert set(payload) == set(READ_TOOL_NAMES)
+    assert set(payload) == set(READ_TOOL_NAMES) - {"search_project_notes"}  # search is on-demand, not bundled
     assert payload["get_open_risks"]["approved_plan_risks"]["items"] == [[99, "Downstream handoff", "high", "medium"]]
     diff = payload["get_plan_diff"]
     assert diff["against_version"] == 1

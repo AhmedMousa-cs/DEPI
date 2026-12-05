@@ -1,4 +1,6 @@
 """Agent 4 pipeline with a scripted LangChain model and an in-memory store (real create_agent loop)."""
+import json
+
 import pytest
 from langchain_core.messages import AIMessage
 
@@ -36,6 +38,25 @@ def test_happy_path_reads_saves_risks_and_review():
     assert [r.title for r in store.agent_risks] == ["API is the bottleneck"]
     assert res.stopped_reason is None and model.idx == 4
     assert (res.tokens_in, res.tokens_out) == (400 + 400 + 400 + 300, 40 + 40 + 40 + 10)
+
+
+def test_agent_searches_project_notes_for_a_blocker_before_reviewing():
+    notes = [{"source": "Source", "title": "Clinic API blocker",
+              "snippet": "The clinic records API is down; integration work is stopped.", "created_at": None}]
+    store = InMemoryPlanStore(sample_snapshot(), notes=notes)
+    res, store, _ = run([
+        tool_msg(("search_project_notes", {"query": "blocker"})),
+        tool_msg(("save_plan_review", {"verdict": "blocked",
+                                       "summary": "The clinic records API is down; delivery is blocked."})),
+        final_msg(),
+    ], store=store)
+
+    assert "search_project_notes" in names(res)
+    search = next(call for call in res.tool_calls if call.name == "search_project_notes")
+    payload = json.loads(search.output)
+    assert payload["items"][0]["title"] == "Clinic API blocker"
+    assert "clinic records api" in payload["items"][0]["snippet"].lower()
+    assert res.verdict == "blocked" and store.reviews[-1][0].verdict == "blocked"
 
 
 def test_the_agent_can_not_be_softer_than_the_automatic_checks():

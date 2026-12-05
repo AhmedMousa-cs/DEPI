@@ -259,6 +259,17 @@ A second `POST /projects/{id}/scope/approve` (double click, or accept-all after 
 - **Schema and verification:** migration `e6f7a8b9c0d1` adds plan origin keys and stale markers; `e7f8a9b0c1d2` adds per-stage job resume fields. Full suite passed on `nexus_test` with 701 tests and 2 warnings.
 - **Known limitation:** stale markers require a PM-started rebuild, and no frontend orchestration controls are implemented yet. The existing selective rebuild/decision flow remains separate.
 
+### ADR-030: Portfolio supervision is a deterministic rule layer, not a fifth agent
+
+**Status:** Approved
+
+- **Rules own the facts:** `app/supervisor/rules.py` evaluates approved tasks, milestones, execution events, risks and resource load across every project the PM can see. Each alert carries its evidence (rule, project, subject id, severity) and a stable ordering; the same database state always produces the same alerts.
+- **The model only phrases them:** `app/supervisor/recommend.py` asks the LLM for a `reason` and `impact` per alert. A response whose count or order does not match the deterministic list is rejected, so the model cannot invent, drop or reorder a recommendation. Every run is still recorded in `agent_runs` with its own prompt version.
+- **PM-only surface:** `GET /supervisor/recommendations` requires the PM role and returns recommendations, not actions. The Decision center tab renders them next to the portfolio. A PM disposition (`approve`, `reject`, `modify`, `request_info`, `defer`) is recorded through `POST /supervisor/projects/{id}/recommendations/decision`; an approved disposition may open a normal change draft via the existing change service. The supervisor never writes a task date, publishes a plan, or bypasses Plan Review.
+- **Notification loop:** `run_supervisor_cycle` runs on the worker cycle under a PostgreSQL advisory lock, creates one PM notification per rule/subject pair, and sets `link_tab="supervisor"`. Clicking the notification marks it read and opens the Decision center. The cycle is idempotent: an existing notification for the same project, rule and subject is not duplicated.
+- **Verification:** `scripts/verify-demo.ps1` asserts the route is registered in the OpenAPI schema instead of generating a recommendation, keeping the pre-flight free of LLM calls. Unit tests cover rule thresholds, wording-count rejection, disposition recording and notification de-duplication.
+- **Consequence:** portfolio-level advice is explainable and reproducible, and every recommendation remains a PM decision. The layer is not an autonomous agent, it does not poll for new facts outside the worker cycle, and it cannot apply a change without an explicit PM disposition plus the normal Plan Review path.
+
 ## Decision Log
 
 | Date | Decision | Reason |
@@ -284,3 +295,4 @@ A second `POST /projects/{id}/scope/approve` (double click, or accept-all after 
 | 2026-12-02 | Execution updates, selective rebuild and computed decision options all publish through Plan Review (ADR-027) | Execution drift must feed the PM's decision without giving an agent a write path; one gate and one draft at a time keeps before/after auditable |
 | 2026-12-03 | Re-approving an approved scope returns 409 `scope_already_approved`; accept-all skips the approve call when the gate is completed (ADR-028) | A repeated action must not stop the one-click chain or write a duplicate audit row |
 | 2026-12-04 | Unified agent orchestration uses persisted PM gates; stale markers require an explicit PM rebuild (ADR-029) | One resumable job connects the agent stages while the existing approval path remains the only publisher |
+| 2026-12-04 | Portfolio supervision is a deterministic rule layer with LLM phrasing only; dispositions stay PM decisions (ADR-030) | Advice must be explainable and reproducible, and the supervisor must never write a plan |

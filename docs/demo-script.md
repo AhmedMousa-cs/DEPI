@@ -19,7 +19,7 @@ cd frontend && python -m http.server 5500
 
 - [ ] http://localhost:8000/health returns `{"status":"ok"}`
 - [ ] `docker compose exec api alembic current` prints one revision marked `(head)`
-- [ ] `pwsh scripts/verify-demo.ps1` prints `READY - 22/22 checks passed`
+- [ ] `pwsh scripts/verify-demo.ps1` prints `READY - 23/23 checks passed`
 - [ ] http://localhost:5500 loads the login screen
 - [ ] `pm@nexus.test` / `pm12345` signs in and the **Portfolio** page renders cards
 - [ ] `GROQ_API_KEY` is set in `.env` (the LLM acts need it)

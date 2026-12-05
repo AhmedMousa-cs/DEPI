@@ -44,6 +44,8 @@ class GroqProvider:
         self.api_key = api_key or getattr(settings, "groq_api_key", os.getenv("GROQ_API_KEY", ""))
         if not self.api_key or self.api_key == "dummy-key-for-tests":
             raise LLMConfigurationError("Missing or invalid GROQ_API_KEY")
+        self.timeout = float(getattr(settings, "llm_timeout_seconds", 60) or 60)
+        self.max_retries = max(0, int(getattr(settings, "llm_max_retries", 2)))
 
     def invoke(
         self,
@@ -57,7 +59,11 @@ class GroqProvider:
         except ImportError as e:
             raise LLMConfigurationError("groq package is not installed.") from e
 
-        client = Groq(api_key=self.api_key)
+        client = Groq(
+            api_key=self.api_key,
+            timeout=self.timeout,
+            max_retries=self.max_retries,
+        )
         formatted = list(messages)
 
         is_gpt_oss = "gpt-oss" in self.model.lower()

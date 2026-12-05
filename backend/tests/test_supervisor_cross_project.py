@@ -44,3 +44,8 @@ def test_person_overloaded_detects_cross_project_total_not_per_project():
     overloaded = [a for a in alerts if a["rule"] == "person_overloaded"]
     assert {a["member_id"] for a in overloaded} == {omar_a, omar_b}
     assert all("across projects" in a["message"] for a in overloaded)
+    by_member = {a["member_id"]: a for a in overloaded}
+    assert by_member[omar_a]["total_hours_per_week"] == 52.0
+    assert by_member[omar_a]["capacity_hours_per_week"] == 40.0
+    assert by_member[omar_a]["utilization_pct"] == 130
+    assert by_member[omar_a]["projects"] == ["Alpha", "Beta"]

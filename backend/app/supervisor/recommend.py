@@ -31,7 +31,9 @@ def project_facts(db: Session, user, *, today=None) -> list[dict]:
     if not projects:
         return []
     ids = [p.id for p in projects]
-    tasks = list(db.scalars(select(Task).where(Task.project_id.in_(ids), Task.review_status == "approved")))
+    all_tasks = list(db.scalars(select(Task).where(Task.project_id.in_(ids))))
+    tasks = [t for t in all_tasks if t.review_status == "approved"]
+    task_titles = {t.id: t.title for t in all_tasks}
     milestones = list(db.scalars(select(ProjectMilestone).where(ProjectMilestone.project_id.in_(ids))))
     events = list(db.scalars(select(ExecutionEvent).where(
         ExecutionEvent.project_id.in_(ids), ExecutionEvent.event_type.in_(("blocker", "blocker_note")),
@@ -39,26 +41,51 @@ def project_facts(db: Session, user, *, today=None) -> list[dict]:
     risks = list(db.scalars(select(Risk).join(PlanVersion, PlanVersion.id == Risk.plan_version_id).where(
         Risk.project_id.in_(ids), Risk.status == "open", PlanVersion.status == "approved")))
     resources = portfolio_resources(db, user)["members"]
-    cross_overloaded_ids = {
-        member_id
+    cross_by_member = {
+        member_id: item
         for item in cross_project_overload_from_rows(resources)
         for member_id in item["member_ids"]
     }
     result = []
     for p in projects:
+        members = []
+        for r in resources:
+            if r["project_id"] != p.id:
+                continue
+            cross = cross_by_member.get(r["member_id"])
+            capacity = float(r.get("capacity_hours_per_week") or 0)
+            total_hours = float(cross["total_hours_per_week"]) if cross else float(r.get("hours_per_week") or 0)
+            utilization = round(100 * total_hours / capacity) if capacity > 0 else r.get("utilization_pct", 0)
+            members.append({
+                "member_id": r["member_id"],
+                "name": r["name"],
+                "role": r.get("role"),
+                "project_name": r["project_name"],
+                "hours_per_week": r.get("hours_per_week", 0),
+                "capacity_hours_per_week": r.get("capacity_hours_per_week", 0),
+                "total_hours_per_week": round(total_hours, 1),
+                "utilization_pct": utilization,
+                "projects": cross["projects"] if cross else [r["project_name"]],
+                "overallocated": r["overallocated"] or cross is not None,
+            })
         result.append({
             "id": p.id, "name": p.name, "status": p.status,
             "end_date": p.end_date.isoformat() if p.end_date else None,
-            "tasks": [{"id": t.id, "milestone_id": t.milestone_id, "status": t.status,
-                       "review_status": t.review_status, "end": t.end.isoformat() if t.end else None}
+            "tasks": [{"id": t.id, "title": t.title, "milestone_id": t.milestone_id,
+                       "status": t.status, "review_status": t.review_status,
+                       "end": t.end.isoformat() if t.end else None}
                       for t in tasks if t.project_id == p.id],
             "milestones": [{"id": m.id, "title": m.title, "due_date": m.due_date.isoformat() if m.due_date else None,
                             "status": m.status} for m in milestones if m.project_id == p.id],
-            "risks": [{"id": r.id, "severity": r.severity, "status": r.status} for r in risks if r.project_id == p.id],
-            "blockers": [{"id": e.id, "created_at": e.created_at, "status": "open"} for e in events if e.project_id == p.id],
-            "members": [{"member_id": r["member_id"], "name": r["name"],
-                         "overallocated": r["overallocated"] or r["member_id"] in cross_overloaded_ids}
-                        for r in resources if r["project_id"] == p.id],
+            "risks": [{"id": r.id, "title": r.title, "severity": r.severity,
+                       "likelihood": r.likelihood, "mitigation": r.mitigation,
+                       "status": r.status} for r in risks if r.project_id == p.id],
+            "blockers": [{"id": e.id, "created_at": e.created_at, "status": "open",
+                          "summary": e.summary, "severity": e.severity,
+                          "target_task_id": e.target_task_id,
+                          "task_title": task_titles.get(e.target_task_id)}
+                         for e in events if e.project_id == p.id],
+            "members": members,
         })
     return result
 

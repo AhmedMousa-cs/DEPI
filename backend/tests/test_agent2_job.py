@@ -169,7 +169,11 @@ def test_job_passes_project_context_to_the_agent(monkeypatch):
         brief = s.scalar(select(Source).where(Source.project_id == pid, Source.kind == "brief"))
         brief.content_text = "GreenCart sells groceries online."
         s.add(Source(project_id=pid, kind="transcript", title="transcript", content_text="PM: we start with one city."))
-        s.get(Requirement, req).pm_comment = "Keep the first release to a single city."
+        row = s.get(Requirement, req)
+        row.pm_comment = "Keep the first release to a single city."
+        # The real review API writes the comment and the decision lock together; mirror that here
+        # so the shared episodic query (locked_by_pm + pm_comment) sees this decision.
+        row.locked_by_pm = True
         s.commit()
     set_status(pid, "planning")
     assert run_job(pm, pid)["status"] == "done"

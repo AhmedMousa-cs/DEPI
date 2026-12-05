@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-12-05T14:48:26.959356+00:00",
+  "git_commit": null,
+  "git_status_porcelain": "",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "base_url": "https://api.groq.com/openai/v1",
+  "temperature": 0.0,
+  "max_attempts": 3,
+  "max_output_tokens": 4096,
+  "timeout_seconds": 60,
+  "client_max_retries": 4,
+  "golden": "project-a",
+  "repetitions": 10,
+  "condition_order": [
+    "A",
+    "C",
+    "B"
+  ],
+  "prompt_versions": {
+    "A": "agent1_extract_v4",
+    "B": "agent1_extract_v5",
+    "C": "agent1_extract_v5"
+  },
+  "prompt_sha256": {
+    "agent1_extract_v4": "c14c33dc6a2ebe79d9abbcc44724b0a05df91ad0d1927e26bb96a86fa75e3031",
+    "agent1_extract_v5": "da778c37bd7e66adbc9aef9467ebf0fd77ba83289a4877b165bf1abe5f8b4607"
+  },
+  "golden_sha256": {
+    "project-a-brief.md": "e9d7cfcedfb73d37dd247b2bc0caa74ff6270fb1d8ae83a83a692e480477977a",
+    "project-a-expected.json": "0fef6b61438e6bf18e9a7a8797d1264a7f81c7bdcad0171e4a7c2ed3e1bdce3f",
+    "project-a-transcript.txt": "5b8971f4f346f1f1293c196f50b27e4ecb2159ffa4e46c3d1021bb85b69accc5"
+  },
+  "episodic_examples_sha256": "ca50e763ca060fc9308a2e782b0eb1c077e7c11976adbf59b73eb443e67ffcaf",
+  "episodic_provenance": {
+    "project-a": "4 rejected items drawn from project-a's own forbidden/background content; none is an expected requirement, so the guidance cannot reveal the answer key."
+  },
+  "methodology_notes": [
+    "Same code path as evals/agent1_real.py: build_batches -> structured_call -> dedupe -> verify.",
+    "Only the system prompt file (v4 vs v5) and the optional episodic block differ.",
+    "No LLM judge: recall/precision are deterministic quote-matching proxies (threshold 0.75).",
+    "Only project-a is an Agent 1 extraction golden set; project-b/c target planning/scheduling.",
+    "Condition C (v5, no examples) is a supplementary control for the prompt-text change."
+  ]
+}

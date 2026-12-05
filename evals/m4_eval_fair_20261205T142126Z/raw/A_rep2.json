@@ -1,0 +1,27 @@
+{
+  "run_key": "A_rep2",
+  "condition": "A",
+  "repetition": 2,
+  "golden": "project-a",
+  "prompt_version": "agent1_extract_v4",
+  "episodic_enabled": false,
+  "episodic_examples": [],
+  "started_at": "2026-12-05T14:48:37.529650+00:00",
+  "finished_at": "2026-12-05T14:48:37.872774+00:00",
+  "duration_seconds": 0.34,
+  "status": "failed",
+  "error": "LLMProviderError: Groq API error: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m3dgyrx7ee3rncbekgvk4cc7` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199071, Requested 1671. Please try again in 5m20.544s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}",
+  "n_batches": 4,
+  "batch_records": [],
+  "items": [],
+  "metrics": null,
+  "analysis": null,
+  "usage": {
+    "attempts": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cost_usd": null,
+    "pricing_configured": false
+  },
+  "derived": null
+}

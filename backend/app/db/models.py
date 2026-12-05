@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -17,7 +18,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -697,3 +698,116 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class KnowledgeNode(Base):
+    """One project-scoped graph entity.
+
+    Rows backed by a real table (entity_table + entity_id) are code-derived facts. ``concept``
+    rows come from LLM extraction and stay candidates until a PM reviews them.
+    """
+
+    __tablename__ = "knowledge_nodes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    node_type: Mapped[str] = mapped_column(String(30))
+    entity_table: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    entity_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    label: Mapped[str] = mapped_column(String(300))
+    canonical_key: Mapped[str] = mapped_column(String(400))
+    # The DB column is "metadata"; Base.metadata already claims that class attribute name.
+    node_metadata: Mapped[dict] = mapped_column(
+        "metadata", JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "node_type", "canonical_key",
+            name="uq_knowledge_nodes_project_type_key",
+        ),
+        Index("ix_knowledge_nodes_project_type", "project_id", "node_type"),
+        Index("ix_knowledge_nodes_entity", "entity_table", "entity_id"),
+    )
+
+
+class KnowledgeEdge(Base):
+    """One directed, project-scoped edge with full provenance.
+
+    Deterministic edges (derived from real FKs) default to verified; LLM edges must be created
+    with verification_status="candidate" and can only be verified by the PM review endpoint.
+    """
+
+    __tablename__ = "knowledge_edges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    source_node_id: Mapped[int] = mapped_column(
+        ForeignKey("knowledge_nodes.id", ondelete="CASCADE")
+    )
+    target_node_id: Mapped[int] = mapped_column(
+        ForeignKey("knowledge_nodes.id", ondelete="CASCADE")
+    )
+    relation_type: Mapped[str] = mapped_column(String(40))
+    extraction_method: Mapped[str] = mapped_column(String(20), default="deterministic")
+    confidence: Mapped[float] = mapped_column(Float, default=1.0, server_default=text("1.0"))
+    verification_status: Mapped[str] = mapped_column(
+        String(20), default="verified", server_default=text("'verified'")
+    )
+    evidence_source_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sources.id", ondelete="SET NULL"), nullable=True
+    )
+    evidence_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(60))
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint("source_node_id <> target_node_id", name="ck_knowledge_edges_no_self_loop"),
+        UniqueConstraint(
+            "source_node_id", "target_node_id", "relation_type",
+            name="uq_knowledge_edges_triple",
+        ),
+        Index("ix_knowledge_edges_source", "source_node_id"),
+        Index("ix_knowledge_edges_target", "target_node_id"),
+        Index("ix_knowledge_edges_project_relation", "project_id", "relation_type"),
+        Index(
+            "ix_knowledge_edges_candidate",
+            "verification_status",
+            postgresql_where=text("verification_status = 'candidate'"),
+        ),
+    )
+
+
+class KnowledgeExtractionRun(Base):
+    """Idempotent incremental extraction bookkeeping (mirrors the stale_markers pattern)."""
+
+    __tablename__ = "knowledge_extraction_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    trigger: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), default="running", server_default=text("'running'"))
+    nodes_created: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    edges_created: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -416,6 +416,98 @@ const AR = {
   "Title": "العنوان",
   "Change approved and applied.": "تم اعتماد التغيير وتطبيقه.",
   "Change request rejected.": "تم رفض طلب التغيير.",
+  "Decision center": "مركز القرارات",
+  "PM decision center": "مركز قرارات مدير المشروع",
+  "Portfolio recommendations": "توصيات المحفظة",
+  "Open recommendations": "توصيات مفتوحة",
+  "High severity": "خطورة عالية",
+  "Medium severity": "خطورة متوسطة",
+  "Low severity": "خطورة منخفضة",
+  "Severity": "الخطورة",
+  "All severities": "كل درجات الخطورة",
+  "All projects": "كل المشاريع",
+  "Clear filters": "مسح الفلاتر",
+  "No recommendations": "لا توجد توصيات",
+  "There are no current supervisor alerts. The portfolio is clear.": "لا توجد تنبيهات حالية من المشرف. المحفظة واضحة.",
+  "No recommendations match these filters": "لا توجد توصيات تطابق هذه الفلاتر",
+  "Change the severity or project filter to see the other recommendations.": "غيّر فلتر الخطورة أو المشروع لرؤية باقي التوصيات.",
+  "Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.": "كل بطاقة تنبيه محسوب. اقرأ الأدلة، أضف ملاحظة، ثم سجّل قرارًا واحدًا. لا يُطبّق أي شيء تلقائيًا.",
+  "Evidence": "الأدلة",
+  "Facts stored with this alert": "حقائق محفوظة مع هذا التنبيه",
+  "Recommended next step": "الخطوة التالية المقترحة",
+  "Raw evidence (JSON)": "الأدلة الخام (JSON)",
+  "PM note": "ملاحظة مدير المشروع",
+  "Stored with the decision": "تُحفظ مع القرار",
+  "Add context, constraints or the reason for your decision…": "أضف سياقًا أو قيودًا أو سبب قرارك…",
+  "Accept the recommendation and record it as the PM decision.": "اقبل التوصية وسجّلها كقرار مدير المشروع.",
+  "Record that this recommendation should not be actioned.": "سجّل أن هذه التوصية لا يجب تنفيذها.",
+  "Accept the direction, but note the changes the team must make.": "اقبل الاتجاه، لكن سجّل التغييرات المطلوبة من الفريق.",
+  "Ask the owner for the missing facts before deciding.": "اطلب من المسؤول الحقائق الناقصة قبل القرار.",
+  "Acknowledge it now and revisit it later.": "اعترف بها الآن وراجعها لاحقًا.",
+  "Optional: propose a task change after approval": "اختياري: اقترح تغيير مهمة بعد الاعتماد",
+  "Task ID": "رقم المهمة",
+  "New title (optional)": "عنوان جديد (اختياري)",
+  "Why should this task change?": "لماذا يجب تغيير هذه المهمة؟",
+  "Only used when you choose": "يُستخدم فقط عند اختيار",
+  "The change still goes through Plan Review.": "التغيير يمر عبر مراجعة الخطة.",
+  "Decision log": "سجل القرارات",
+  "Recent PM dispositions and the outcome each one links to. This is a read-only record.": "أحدث قرارات مدير المشروع والنتيجة المرتبطة بكل منها. هذا سجل للقراءة فقط.",
+  "No decisions recorded yet": "لا توجد قرارات مسجلة بعد",
+  "Dispositions you record above will appear here with their linked change and plan outcome.": "القرارات التي تسجلها بالأعلى تظهر هنا مع التغيير والخطة المرتبطة بها.",
+  "Loading the decision log…": "جارٍ تحميل سجل القرارات…",
+  "Open record ↗": "فتح السجل ↗",
+  "Open project →": "فتح المشروع →",
+  "Open schedule": "فتح الجدول",
+  "Open plan review": "فتح مراجعة الخطة",
+  "Open updates": "فتح التحديثات",
+  "Open team": "فتح الفريق",
+  "Info requested": "طُلب معلومات",
+  "Modified": "معدّل",
+  "Deferred": "مؤجل",
+  "Change published to the plan": "تم نشر التغيير في الخطة",
+  "Change accepted": "تم قبول التغيير",
+  "Change draft awaiting review": "مسودة تغيير تنتظر المراجعة",
+  "Change accepted - plan review pending": "تم قبول التغيير - مراجعة الخطة معلقة",
+  "Change rejected": "تم رفض التغيير",
+  "Recorded - no plan change": "مسجل - بدون تغيير في الخطة",
+  "Deferred for later review": "مؤجل لمراجعة لاحقة",
+  "Waiting for more information": "بانتظار مزيد من المعلومات",
+  "Modification noted for the team": "تم تسجيل التعديل للفريق",
+  "Rejected - no plan change": "مرفوض - بدون تغيير في الخطة",
+  "Data as of": "البيانات حتى",
+  "No structured evidence was stored with this alert.": "لم تُحفظ أدلة منظمة مع هذا التنبيه.",
+  "Project delayed": "مشروع متأخر",
+  "Open high risk": "خطر عالي مفتوح",
+  "Stale blocker": "عائق قديم",
+  "Person overloaded": "شخص محمّل زيادة",
+  "Milestone unready": "مرحلة غير جاهزة",
+  "Projects affected": "مشاريع متأثرة",
+  "Reason": "السبب",
+  "Impact": "الأثر",
+  "Modify": "تعديل",
+  "Request info": "طلب معلومات",
+  "Defer": "تأجيل",
+  "High": "عالية",
+  "Medium": "متوسطة",
+  "Low": "منخفضة",
+  "recent": "حديث",
+  "Risk severity": "خطورة الخطر",
+  "Planned end date": "تاريخ النهاية المخطط",
+  "Days overdue": "أيام التأخر",
+  "Days open": "أيام مفتوحة",
+  "Days left": "الأيام المتبقية",
+  "Due date": "تاريخ الاستحقاق",
+  "Milestone": "المرحلة",
+  "Person": "الشخص",
+  "Weekly capacity": "السعة الأسبوعية",
+  "Cross-project hours": "ساعات عبر المشاريع",
+  "Utilization": "الاستخدام",
+  "Blocked task": "مهمة معطلة",
+  "Blocker": "العائق",
+  "Unready tasks": "مهام غير جاهزة",
+  "Allocated on this project": "المخصص في هذا المشروع",
+  "Leave blank to keep the current title": "اتركه فارغًا للاحتفاظ بالعنوان الحالي",
+  "Defaults to your PM note or the recommendation reason": "يستخدم ملاحظتك أو سبب التوصية افتراضيًا",
 };
 
 /* Regex rules for dynamic strings (numbers, dates) the exact map cannot cover. */
@@ -458,6 +550,18 @@ const AR_PATTERNS = [
   [/^Automatic checks found (\d+) issue\(s\); verdict: blocked\.$/, "الفحوصات التلقائية وجدت $1 مشكلة؛ الحكم: متوقفة"],
   [/^Automatic checks found no issues\.$/, "الفحوصات التلقائية لم تجد أي مشاكل."],
   [/^the project has no target end date, so lateness cannot be measured$/, "المشروع بلا تاريخ نهاية مستهدف، لذلك لا يمكن قياس التأخير"],
+  [/^Showing (\d+) of (\d+)$/, "عرض $1 من $2"],
+  [/^Change #(\d+) ↗$/, "تغيير #$1 ↗"],
+  [/^(\d+)d overdue$/, "$1 يوم متأخر"],
+  [/^(\d+)d open$/, "$1 يوم مفتوح"],
+  [/^(\d+)d left$/, "متبقي $1 يوم"],
+  [/^change (draft|approved|rejected)$/, "التغيير $1"],
+  [/^plan (draft|approved|rejected|superseded)$/, "الخطة $1"],
+  [/^(.+) has an open high risk$/, "$1 لديها خطر عالي مفتوح"],
+  [/^(.+) is past its planned end date$/, "$1 تجاوزت تاريخ نهايتها المخطط"],
+  [/^(.+) is overallocated across projects$/, "$1 محمّل زيادة عبر المشاريع"],
+  [/^(.+) has an open blocker for (\d+) days$/, "$1 لديها عائق مفتوح منذ $2 يوم"],
+  [/^(.+) is near with unready tasks$/, "$1 قريبة مع مهام غير جاهزة"],
 ];
 
 function t(s) { return state.lang === "ar" ? (AR[s] || s) : s; }
@@ -595,7 +699,7 @@ function noticeHtml(n) { return `<div class="callout ${n.type === "ok" ? "" : "w
 
 /* ---------- M7 PM command center ---------- */
 function pfState() {
-  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, chat: [], busy: false, decisionSeverity: "all", decisionProject: "all" };
+  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, recommendationsGeneratedAt: null, decisionHistory: null, chat: [], busy: false, decisionSeverity: "all", decisionProject: "all" };
   return state.pf;
 }
 
@@ -605,10 +709,18 @@ async function loadPf() {
   try {
     if (pf.tab === "resources" && !pf.resources) pf.resources = await api("/portfolio/resources");
     else if (pf.tab === "risks" && !pf.risks) pf.risks = await api("/portfolio/risks");
-    else if (pf.tab === "decisions" && !pf.recommendations) {
-      const response = await api("/supervisor/recommendations");
-      if (!response || !Array.isArray(response.recommendations)) throw new Error("Supervisor recommendations response was invalid.");
-      pf.recommendations = response.recommendations;
+    else if (pf.tab === "decisions") {
+      if (!pf.recommendations) {
+        const response = await api("/supervisor/recommendations");
+        if (!response || !Array.isArray(response.recommendations)) throw new Error("Supervisor recommendations response was invalid.");
+        pf.recommendations = response.recommendations;
+        pf.recommendationsGeneratedAt = response.generated_at || null;
+      }
+      if (!pf.decisionHistory) {
+        const history = await api("/supervisor/decisions?limit=25");
+        if (!history || !Array.isArray(history.decisions)) throw new Error("Supervisor decision history response was invalid.");
+        pf.decisionHistory = history;
+      }
     }
     else if (!pf.overview) pf.overview = await api("/portfolio/overview");
   } catch (e) { if (e.message !== "unauthorized") { state.notice = { type: "error", text: e.message }; } }
@@ -738,7 +850,29 @@ const PF_DISPOSITIONS = [
   { key: "request_info", label: "Request info", tone: "neutral", hint: "Ask the owner for the missing facts before deciding." },
   { key: "defer", label: "Defer", tone: "quiet", hint: "Acknowledge it now and revisit it later." },
 ];
+const PF_DECISION_SOURCES = {
+  project_delayed: { tab: "schedule", label: "Open schedule" },
+  open_high_risk: { tab: "planreview", label: "Open plan review" },
+  stale_blocker: { tab: "updates", label: "Open updates" },
+  person_overloaded: { tab: "team", label: "Open team" },
+  milestone_unready: { tab: "schedule", label: "Open schedule" },
+};
+const PF_OUTCOME_TONE = {
+  published: "ok", change_accepted: "ok", change_in_review: "warn", plan_review_pending: "warn",
+  change_rejected: "bad", plan_archived: "bad", rejected: "bad", deferred: "quiet",
+  info_requested: "neutral", modify_noted: "accent", recorded: "neutral",
+};
 
+function pfDecisionAging(r) {
+  const e = r.evidence || {};
+  if (e.days_overdue != null) return { tone: "bad", label: `${e.days_overdue}d overdue` };
+  if (e.age_days != null) return { tone: "warn", label: `${e.age_days}d open` };
+  if (e.days_left != null) return { tone: "warn", label: `${e.days_left}d left` };
+  return null;
+}
+function pfDecisionSource(r) {
+  return PF_DECISION_SOURCES[r.rule] || { tab: "overview", label: "Open project" };
+}
 function pfDecisionSeverity(r) {
   const raw = String((r && (r.severity || (r.evidence && r.evidence.severity))) || "medium").toLowerCase();
   return ["high", "medium", "low"].includes(raw) ? raw : "medium";
@@ -787,38 +921,40 @@ function pfDecisionCard(r, index) {
   const next = r.suggested_action || (r.evidence && r.evidence.suggested_action) || "";
   const raw = r.evidence && typeof r.evidence === "object" ? r.evidence : r;
   const changeTask = raw.task_id || "";
+  const aging = pfDecisionAging(r);
+  const source = pfDecisionSource(r);
   return `<section class="dc-card sev-${severity}" data-index="${index}">
     <div class="dc-card-head">
       <span class="dc-severity ${severity}"><i></i>${severity}</span>
       <div class="dc-card-title">
-        <div class="dc-kicker">${rule.icon} ${esc(rule.label)} <span>·</span> ${esc(project)}</div>
+        <div class="dc-kicker">${rule.icon} ${esc(t(rule.label))} <span>·</span> ${esc(project)}${aging ? ` <span class="dc-age ${aging.tone}">${esc(aging.label)}</span>` : ""}</div>
         <h3>${esc(subject)}</h3>
         <p>${esc(r.message || "")}</p>
       </div>
-      <button class="btn btn-secondary btn-small" data-action="open-project" data-id="${r.project_id}">Open project →</button>
+      <button class="btn btn-secondary btn-small" data-action="open-project" data-id="${r.project_id}">${t("Open project →")}</button>
     </div>
     <div class="dc-insights">
-      <div class="dc-insight"><span>Reason</span><p>${esc(r.reason || "No reason recorded.")}</p></div>
-      <div class="dc-insight"><span>Impact</span><p>${esc(r.impact || "No impact recorded.")}</p></div>
+      <div class="dc-insight"><span>${t("Reason")}</span><p>${esc(r.reason || t("No reason recorded."))}</p></div>
+      <div class="dc-insight"><span>${t("Impact")}</span><p>${esc(r.impact || t("No impact recorded."))}</p></div>
     </div>
     <div class="dc-evidence-block">
-      <div class="dc-block-head"><h4>Evidence</h4><span class="subtle">Facts stored with this alert</span></div>
+      <div class="dc-block-head"><h4>${t("Evidence")}</h4><div class="dc-block-links"><span class="subtle">${t("Facts stored with this alert")}</span><button type="button" class="btn btn-quiet btn-small" data-action="open-project-tab" data-id="${r.project_id}" data-tab="${source.tab}">${esc(t(source.label))} ↗</button></div></div>
       ${pfDecisionEvidence(r)}
     </div>
-    ${next ? `<div class="dc-next"><span>Recommended next step</span><p>${esc(next)}</p></div>` : ""}
-    <details class="dc-raw"><summary>Raw evidence (JSON)</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>
+    ${next ? `<div class="dc-next"><span>${t("Recommended next step")}</span><p>${esc(next)}</p></div>` : ""}
+    <details class="dc-raw"><summary>${t("Raw evidence (JSON)")}</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>
     <div class="dc-decision">
-      <label class="dc-note-label" for="dc-note-${index}">PM note <span class="subtle">Stored with the decision</span></label>
-      <textarea id="dc-note-${index}" class="dc-note" data-role="decision-note" rows="2" placeholder="Add context, constraints or the reason for your decision…"></textarea>
-      <div class="dc-actions">${PF_DISPOSITIONS.map(d => `<button type="button" class="dc-action ${d.tone}" data-action="supervisor-decision" data-index="${index}" data-decision="${d.key}"><b>${esc(d.label)}</b><small>${esc(d.hint)}</small></button>`).join("")}</div>
+      <label class="dc-note-label" for="dc-note-${index}">${t("PM note")} <span class="subtle">${t("Stored with the decision")}</span></label>
+      <textarea id="dc-note-${index}" class="dc-note" data-role="decision-note" rows="2" placeholder="${esc(t("Add context, constraints or the reason for your decision…"))}"></textarea>
+      <div class="dc-actions">${PF_DISPOSITIONS.map(d => `<button type="button" class="dc-action ${d.tone}" data-action="supervisor-decision" data-index="${index}" data-decision="${d.key}"><b>${esc(t(d.label))}</b><small>${esc(t(d.hint))}</small></button>`).join("")}</div>
       <details class="dc-change">
-        <summary>Optional: propose a task change after approval</summary>
+        <summary>${t("Optional: propose a task change after approval")}</summary>
         <div class="dc-change-grid">
-          <label>Task ID<input type="number" min="1" inputmode="numeric" data-role="change-task" value="${changeTask ? esc(String(changeTask)) : ""}" placeholder="e.g. 42"></label>
-          <label>New title (optional)<input type="text" maxlength="200" data-role="change-title" placeholder="Leave blank to keep the current title"></label>
-          <label class="wide">Why should this task change?<input type="text" maxlength="2000" data-role="change-reason" placeholder="Defaults to your PM note or the recommendation reason"></label>
+          <label>${t("Task ID")}<input type="number" min="1" inputmode="numeric" data-role="change-task" value="${changeTask ? esc(String(changeTask)) : ""}" placeholder="e.g. 42"></label>
+          <label>${t("New title (optional)")}<input type="text" maxlength="200" data-role="change-title" placeholder="${esc(t("Leave blank to keep the current title"))}"></label>
+          <label class="wide">${t("Why should this task change?")}<input type="text" maxlength="2000" data-role="change-reason" placeholder="${esc(t("Defaults to your PM note or the recommendation reason"))}"></label>
         </div>
-        <p class="subtle">Only used when you choose <b>Approve</b>. The change still goes through Plan Review.</p>
+        <p class="subtle">${t("Only used when you choose")} <b>${t("Approve")}</b>. ${t("The change still goes through Plan Review.")}</p>
       </details>
     </div>
   </section>`;
@@ -836,19 +972,45 @@ function pfDecisionFilters(all) {
       projects.push([id, pfDecisionProject(r)]);
     }
   });
-  const severityOptions = [["all", "All severities"], ["high", "High"], ["medium", "Medium"], ["low", "Low"]];
+  const severityOptions = [["all", t("All severities")], ["high", t("High")], ["medium", t("Medium")], ["low", t("Low")]];
   return `<div class="dc-filters">
-    <label class="dc-filter"><span>Severity</span><select data-action="pf-decision-filter" data-key="severity">${severityOptions.map(([value, label]) => `<option value="${value}"${value === severity ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
-    <label class="dc-filter"><span>Project</span><select data-action="pf-decision-filter" data-key="project"><option value="all"${project === "all" ? " selected" : ""}>All projects</option>${projects.map(([id, name]) => `<option value="${esc(id)}"${id === project ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
-    ${severity !== "all" || project !== "all" ? '<button type="button" class="btn btn-quiet btn-small" data-action="pf-decision-reset">Clear filters</button>' : ""}
+    <label class="dc-filter"><span>${t("Severity")}</span><select data-action="pf-decision-filter" data-key="severity">${severityOptions.map(([value, label]) => `<option value="${value}"${value === severity ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
+    <label class="dc-filter"><span>${t("Project")}</span><select data-action="pf-decision-filter" data-key="project"><option value="all"${project === "all" ? " selected" : ""}>${t("All projects")}</option>${projects.map(([id, name]) => `<option value="${esc(id)}"${id === project ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
+    ${severity !== "all" || project !== "all" ? `<button type="button" class="btn btn-quiet btn-small" data-action="pf-decision-reset">${t("Clear filters")}</button>` : ""}
   </div>`;
+}
+function pfDecisionHistory() {
+  const pf = pfState();
+  const rows = pf.decisionHistory?.decisions;
+  const head = `<div class="dc-history-head"><div><h3>${t("Decision log")}</h3><p class="subtle">${t("Recent PM dispositions and the outcome each one links to. This is a read-only record.")}</p></div>${rows ? `<span class="dc-count">${rows.length} ${t("recent")}</span>` : ""}</div>`;
+  if (!rows) return `<section class="dc-history">${head}<p class="subtle">${t("Loading the decision log…")}</p></section>`;
+  if (!rows.length) return `<section class="dc-history">${head}<div class="dc-history-empty"><b>${t("No decisions recorded yet")}</b><p class="subtle">${t("Dispositions you record above will appear here with their linked change and plan outcome.")}</p></div></section>`;
+  return `<section class="dc-history">${head}<div class="dc-history-list">${rows.map(d => {
+    const rule = PF_DECISION_RULES[d.rule] || { label: String(d.rule || "Recommendation").replaceAll("_", " ") };
+    const tone = PF_OUTCOME_TONE[d.outcome_key] || "neutral";
+    const links = [`<button class="btn btn-quiet btn-small" data-action="open-project-tab" data-id="${d.project_id}" data-tab="decisions">${t("Open record ↗")}</button>`];
+    if (d.source_change_id) links.unshift(`<button class="btn btn-quiet btn-small" data-action="open-project-tab" data-id="${d.project_id}" data-tab="changes">Change #${d.source_change_id} ↗</button>`);
+    return `<article class="dc-history-row">
+      <div class="dc-history-main">
+        <div class="dc-history-title"><span class="dc-history-rule">${esc(rule.label)}</span><b>${esc(d.subject || d.rule || "")}</b><span class="dc-history-project">${esc(d.project_name || "")}</span></div>
+        <div class="dc-history-meta"><span>${esc(fmtDateTime(d.decided_at))}</span>${d.decided_by_name ? `<span>·</span><span>${esc(d.decided_by_name)}</span>` : ""}${d.change_status ? `<span>·</span><span>change ${esc(d.change_status)}</span>` : ""}${d.plan_version_status ? `<span>·</span><span>plan ${esc(d.plan_version_status)}</span>` : ""}</div>
+        ${d.note ? `<p class="dc-history-note">“${esc(d.note)}”</p>` : ""}
+      </div>
+      <div class="dc-history-side">
+        <span class="dc-disposition ${esc(d.disposition)}">${esc(d.disposition_label || d.disposition)}</span>
+        <span class="dc-outcome ${tone}">${esc(d.outcome_label || d.outcome_key || "")}</span>
+        <div class="dc-history-links">${links.join("")}</div>
+      </div>
+    </article>`;
+  }).join("")}</div></section>`;
 }
 function pfDecisions() {
   const pf = pfState();
   if (!isPM()) return `<div class="callout warning">The decision center is available to the Project Manager.</div>`;
   if (!pf.recommendations) return pfLoading("Loading recommendations…");
   const all = pf.recommendations;
-  if (!all.length) return `<div class="empty"><div class="empty-icon">✓</div><h3>No recommendations</h3><p>There are no current supervisor alerts. The portfolio is clear.</p></div>`;
+  const asOf = pf.recommendationsGeneratedAt ? `<span class="dc-freshness" title="Recommendations are recomputed from live data every time you load this tab.">${t("Data as of")} ${esc(fmtDateTime(pf.recommendationsGeneratedAt))}</span>` : "";
+  if (!all.length) return `<div class="dc-head"><div><div class="eyebrow">${t("PM decision center")}</div><h2>${t("Portfolio recommendations")}</h2><p class="subtle">${t("Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.")}</p></div><div class="dc-head-side">${asOf}<span class="dc-count">0 open</span></div></div><div class="empty"><div class="empty-icon">✓</div><h3>${t("No recommendations")}</h3><p>${t("There are no current supervisor alerts. The portfolio is clear.")}</p></div>${pfDecisionHistory()}`;
   const severity = pf.decisionSeverity || "all";
   const project = pf.decisionProject || "all";
   const filtered = all.filter(r => (severity === "all" || pfDecisionSeverity(r) === severity)
@@ -865,9 +1027,9 @@ function pfDecisions() {
     return acc;
   }, {});
   const projectCount = new Set(all.map(r => r.project_id)).size;
-  const summary = `<div class="pf-chips">${pfChip(all.length, "Open recommendations", "")}${pfChip(counts.high || 0, "High severity", counts.high ? "bad" : "ok")}${pfChip(counts.medium || 0, "Medium severity", counts.medium ? "warn" : "")}${pfChip(counts.low || 0, "Low severity", counts.low ? "ok" : "")}${pfChip(projectCount, "Projects affected", "")}</div>`;
-  const empty = `<div class="empty"><div class="empty-icon">⌕</div><h3>No recommendations match these filters</h3><p>Change the severity or project filter to see the other recommendations.</p></div>`;
-  return `<div class="dc-head"><div><div class="eyebrow">PM decision center</div><h2>Portfolio recommendations</h2><p class="subtle">Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.</p></div><span class="dc-count">Showing ${filtered.length} of ${all.length}</span></div>${summary}${pfDecisionFilters(all)}${filtered.length ? `<div class="dc-list">${sorted.map(r => pfDecisionCard(r, all.indexOf(r))).join("")}</div>` : empty}`;
+  const summary = `<div class="pf-chips">${pfChip(all.length, t("Open recommendations"), "")}${pfChip(counts.high || 0, t("High severity"), counts.high ? "bad" : "ok")}${pfChip(counts.medium || 0, t("Medium severity"), counts.medium ? "warn" : "")}${pfChip(counts.low || 0, t("Low severity"), counts.low ? "ok" : "")}${pfChip(projectCount, t("Projects affected"), "")}</div>`;
+  const empty = `<div class="empty"><div class="empty-icon">⌕</div><h3>${t("No recommendations match these filters")}</h3><p>${t("Change the severity or project filter to see the other recommendations.")}</p></div>`;
+  return `<div class="dc-head"><div><div class="eyebrow">${t("PM decision center")}</div><h2>${t("Portfolio recommendations")}</h2><p class="subtle">${t("Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.")}</p></div><div class="dc-head-side">${asOf}<span class="dc-count">Showing ${filtered.length} of ${all.length}</span></div></div>${summary}${pfDecisionFilters(all)}${filtered.length ? `<div class="dc-list">${sorted.map(r => pfDecisionCard(r, all.indexOf(r))).join("")}</div>` : empty}${pfDecisionHistory()}`;
 }
 
 function pfScrollChat() {
@@ -1096,7 +1258,7 @@ const actions = {
       render();
     }
   },
-  "pf-tab": t => { const pf = pfState(); pf.tab = t.dataset.tab; if (pf.tab === "decisions") pf.recommendations = null; render(); loadPf(); if (pf.tab === "assistant") pfScrollChat(); },
+  "pf-tab": t => { const pf = pfState(); pf.tab = t.dataset.tab; if (pf.tab === "decisions") { pf.recommendations = null; pf.recommendationsGeneratedAt = null; pf.decisionHistory = null; } render(); loadPf(); if (pf.tab === "assistant") pfScrollChat(); },
   "pf-decision-filter": el => {
     const pf = pfState();
     if (el.dataset.key === "severity") pf.decisionSeverity = el.value;
@@ -1140,6 +1302,8 @@ const actions = {
         }
       }
       pf.recommendations = null;
+      pf.recommendationsGeneratedAt = null;
+      pf.decisionHistory = null;
       state.notice = changeWarning
         ? { type: "warning", text: changeWarning }
         : { type: "ok", text: changeCreated ? "PM decision recorded and a change draft was created." : "PM decision recorded." };
@@ -1186,6 +1350,7 @@ const actions = {
   "pf-refresh": async () => {
     const pf = pfState();
     pf.overview = pf.resources = pf.risks = pf.recommendations = null;
+    pf.recommendationsGeneratedAt = pf.decisionHistory = null;
     render();
     loadPf();
   },
@@ -1202,6 +1367,7 @@ const actions = {
     }
   },
   "open-project": t => openProject(Number(t.dataset.id)),
+  "open-project-tab": t => openProject(Number(t.dataset.id), t.dataset.tab || "overview"),
   "tab": el => loadProjectTab(el.dataset.tab, projectContext, el.dataset.version ? Number(el.dataset.version) : null),
   "modal": t => { state.modal = { type: t.dataset.modal }; render(); },
   "close-modal": closeModal,

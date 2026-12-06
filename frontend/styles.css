@@ -594,11 +594,49 @@ li { margin-bottom: 4px; }
 .dc-change-grid label.wide { grid-column: 1 / -1; }
 .dc-change-grid input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; }
 .dc-change-grid input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dc-head-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; }
+.dc-freshness { color: var(--ink-soft); font-size: 11.5px; }
+.dc-age { margin-left: 6px; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: none; }
+.dc-age.bad { background: var(--red-tint); color: var(--red); }
+.dc-age.warn { background: var(--orange-tint); color: var(--orange); }
+.dc-block-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.dc-block-links .subtle { font-size: 11.5px; }
+.dc-history { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
+.dc-history-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 12px; }
+.dc-history-head h3 { margin: 0 0 3px; font-size: 17px; }
+.dc-history-head p { max-width: 680px; }
+.dc-history-list { display: flex; flex-direction: column; gap: 8px; }
+.dc-history-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.dc-history-main { flex: 1; min-width: 0; }
+.dc-history-title { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; font-size: 13px; }
+.dc-history-rule { color: var(--ink-soft); font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.dc-history-title b { font-size: 13.5px; }
+.dc-history-project { color: var(--ink-soft); font-size: 12px; }
+.dc-history-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; color: var(--ink-soft); font-size: 11.5px; }
+.dc-history-note { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--line); color: var(--ink-soft); font-size: 12.5px; line-height: 1.4; }
+.dc-history-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex-shrink: 0; max-width: 270px; }
+.dc-disposition { padding: 3px 9px; border-radius: 999px; background: var(--bg); color: var(--ink-soft); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.dc-disposition.approve { background: var(--green-tint); color: var(--green); }
+.dc-disposition.reject { background: var(--red-tint); color: var(--red); }
+.dc-disposition.modify { background: var(--accent-tint); color: var(--accent-dark); }
+.dc-disposition.defer, .dc-disposition.request_info { background: var(--orange-tint); color: var(--orange); }
+.dc-outcome { padding: 3px 9px; border-radius: 8px; border: 1px solid var(--line); color: var(--ink-soft); font-size: 11.5px; font-weight: 600; text-align: right; }
+.dc-outcome.ok { border-color: var(--green-line); color: var(--green); background: var(--green-tint); }
+.dc-outcome.warn { border-color: var(--orange-line); color: var(--orange); background: var(--orange-tint); }
+.dc-outcome.bad { border-color: var(--red-line); color: var(--red); background: var(--red-tint); }
+.dc-outcome.accent { border-color: var(--accent); color: var(--accent-dark); background: var(--accent-tint); }
+.dc-history-links { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.dc-history-empty { padding: 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--bg); }
+.dc-history-empty b { font-size: 13px; }
 @media (max-width: 760px) {
   .dc-head { align-items: flex-start; flex-direction: column; }
+  .dc-head-side { align-items: flex-start; }
   .dc-card-head { flex-wrap: wrap; }
   .dc-card-head > .btn { margin-left: auto; }
   .dc-insights { grid-template-columns: 1fr; }
   .dc-change-grid { grid-template-columns: 1fr; }
   .dc-change-grid label.wide { grid-column: auto; }
+  .dc-history-row { flex-direction: column; }
+  .dc-history-side { align-items: flex-start; max-width: none; }
+  .dc-history-links { justify-content: flex-start; }
 }

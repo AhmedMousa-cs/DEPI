@@ -122,6 +122,7 @@ def record_recommendation_decision(db: Session, *, project_id: int, recommendati
                   "impact": recommendation.get("impact")}],
         constraints={"disposition": decision, "evidence": evidence},
         source_event_id=evidence.get("event_id"), created_by=created_by,
+        subject_type="supervisor_recommendation",
     )
 
 

@@ -1,4 +1,5 @@
 import io
+import time
 
 from docx import Document
 from fastapi.testclient import TestClient
@@ -6,7 +7,7 @@ from pypdf import PdfWriter
 from sqlalchemy import select
 
 from app.auth.security import hash_password
-from app.db.models import AuditLog, ProjectMember, User
+from app.db.models import AuditLog, Job, ProjectMember, User
 from app.db.session import SessionLocal
 from app.main import app
 
@@ -68,6 +69,39 @@ def assign_tl(project_id, email=TL[0]):
 def audit_rows(action):
     with SessionLocal() as s:
         return list(s.scalars(select(AuditLog).where(AuditLog.action == action)))
+
+
+def wait_for_job(job_id: int, *, timeout: float = 30.0) -> None:
+    """Process jobs until *job_id* reaches a terminal status.
+
+    Side-effect jobs (e.g. knowledge_graph.rebuild) may be queued before the
+    target job, so a single ``process_one()`` call is not sufficient.
+    Handles transient states where the job is re-queued with backoff after
+    a failed attempt: when the queue is empty but the job is still queued,
+    brief sleeps between retries.
+
+    Raises ``AssertionError`` on timeout or contradicting terminal state.
+    """
+    from app.services.jobs import process_one
+
+    deadline = time.monotonic() + timeout
+    while True:
+        with SessionLocal() as s:
+            j = s.get(Job, job_id)
+        assert j is not None, f"wait_for_job: job {job_id} not found"
+        if j.status not in ("queued", "running"):
+            return
+        if process_one() is False:
+            # Queue is empty or all jobs are backed off. The target may be
+            # re-queued with a future available_at. Sleep briefly and retry.
+            if time.monotonic() + 1.0 > deadline:
+                break
+            time.sleep(0.5)
+    raise AssertionError(
+        f"job {job_id} did not reach terminal status within {timeout}s "
+        f"(last: status={j.status}, attempts={j.attempts}, "
+        f"error={j.error!r})"
+    )
 
 
 def make_docx(text: str) -> bytes:

@@ -3,8 +3,7 @@ from types import SimpleNamespace
 
 from app.agents import agent1_extract
 from app.schemas.extraction import ExtractedRequirement, ExtractionOutput
-from app.services.jobs import process_one
-from helpers import assign_tl, audit_rows, client, make_project, pm_headers, tl_headers
+from helpers import assign_tl, audit_rows, client, make_project, pm_headers, tl_headers, wait_for_job
 
 TRANSCRIPT = "PM: The clinic needs online booking and SMS reminders for patients."
 
@@ -31,8 +30,9 @@ def fake_extraction(pairs):
 def run_job(pm, pid):
     r = client.post(f"/projects/{pid}/jobs", json={"type": "agent1.extract"}, headers=pm)
     assert r.status_code == 202, r.text
-    assert process_one() is True
-    return client.get(f"/jobs/{r.json()['id']}", headers=pm).json()
+    jid = r.json()["id"]
+    wait_for_job(jid)
+    return client.get(f"/jobs/{jid}", headers=pm).json()
 
 
 def test_job_saves_verified_and_unverified_drafts(monkeypatch):

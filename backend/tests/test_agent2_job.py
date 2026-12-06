@@ -9,8 +9,8 @@ from app.db.models import Job, Project, Requirement, Source, Task, UserStory
 from app.db.session import SessionLocal
 from app.schemas.planning import PlanningOutput
 from app.services.agent2_job import run_agent2_plan_stage
-from app.services.jobs import JobContext, process_one, utcnow
-from helpers import assign_tl, audit_rows, client, make_project, pm_headers, tl_headers
+from app.services.jobs import JobContext, utcnow
+from helpers import assign_tl, audit_rows, client, make_project, pm_headers, tl_headers, wait_for_job
 
 PLAN = PlanningOutput(
     stories=[
@@ -95,8 +95,9 @@ def set_status(project_id, status):
 def run_job(pm, pid):
     r = client.post(f"/projects/{pid}/jobs", json={"type": "agent2.plan"}, headers=pm)
     assert r.status_code == 202, r.text
-    assert process_one() is True
-    return client.get(f"/jobs/{r.json()['id']}", headers=pm).json()
+    jid = r.json()["id"]
+    wait_for_job(jid)
+    return client.get(f"/jobs/{jid}", headers=pm).json()
 
 
 def test_job_saves_draft_stories_tasks_and_dependencies(monkeypatch):

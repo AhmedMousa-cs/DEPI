@@ -82,6 +82,8 @@ def search_project_notes(
         results.append(
             {
                 "source": "Source",
+                "id": source.id,
+                "entity_table": "sources",
                 "title": source.title,
                 "snippet": _snippet(source.content_text, terms),
                 "created_at": source.created_at,
@@ -101,6 +103,8 @@ def search_project_notes(
         results.append(
             {
                 "source": "ExecutionEvent",
+                "id": event.id,
+                "entity_table": "execution_events",
                 "title": event.summary,
                 "snippet": _snippet(event.raw_text, terms),
                 "created_at": event.created_at,
@@ -121,6 +125,8 @@ def search_project_notes(
         results.append(
             {
                 "source": "Decision",
+                "id": decision.id,
+                "entity_table": "decisions",
                 "title": title,
                 "snippet": _snippet(decision.reason or decision.title or decision.decision, terms),
                 "created_at": decision.decided_at,

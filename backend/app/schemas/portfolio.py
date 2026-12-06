@@ -37,8 +37,19 @@ class ChatSuggestion(BaseModel):
     project_id: int | None = None
 
 
+class ChatOption(BaseModel):
+    """One advisory option the PM can weigh; never an action the assistant performs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=80)
+    detail: str = Field(min_length=1, max_length=600)
+    tradeoff: str = Field(default="", max_length=400)
+
+
 class PortfolioChatOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reply: str = Field(min_length=1, max_length=4000)
+    options: list[ChatOption] = Field(default_factory=list, max_length=4)
     suggestions: list[ChatSuggestion] = Field(default_factory=list, max_length=5)

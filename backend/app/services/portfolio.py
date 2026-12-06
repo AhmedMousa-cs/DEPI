@@ -32,9 +32,9 @@ from app.schemas.portfolio import PortfolioChatOutput
 # A draft older than this is "aging": the pipeline is stalling on a PM decision.
 AGING_DAYS = 3
 
-_PROMPT_PATH = Path(__file__).resolve().parents[1] / "agents" / "prompts" / "pm_assistant_v1.md"
+_PROMPT_PATH = Path(__file__).resolve().parents[1] / "agents" / "prompts" / "pm_assistant_v2.md"
 ASSISTANT_AGENT = "pm_assistant"
-ASSISTANT_PROMPT_VERSION = "pm_assistant_v1"
+ASSISTANT_PROMPT_VERSION = "pm_assistant_v2"
 
 # Actions the dashboard can actually perform; anything else the model invents is dropped.
 ALLOWED_ACTIONS = {
@@ -129,6 +129,7 @@ def project_card(db: Session, project: Project, today: date) -> dict:
             "approved": len(approved_tasks),
             "done": done_tasks,
             "dated": sum(1 for t in approved_tasks if t.start and t.end),
+            "unassigned": sum(1 for t in approved_tasks if not t.assignee_member_id),
         },
         "stories": {"approved": sum(1 for s in stories if s.review_status == "approved")},
         "progress_pct": _hours_weighted_progress(tasks),
@@ -411,11 +412,18 @@ def portfolio_risks(db: Session, user) -> dict:
 
 
 def _chat_snapshot(db: Session, user) -> dict:
-    """The deterministic truth the assistant answers from: today's portfolio, compact."""
+    """The deterministic truth the assistant answers from: today's portfolio, compact.
+
+    Beyond the health summary it carries the assignment facts a real advisory needs:
+    who is on which project, their weekly load and window, unassigned work per project,
+    and the aggregated cross-project overload that a single project row can hide.
+    """
     overview = portfolio_overview(db, user)
     resources = portfolio_resources(db, user)
     risks = portfolio_risks(db, user)
+    people = sorted(resources["members"], key=lambda r: r["hours_per_week"], reverse=True)
     return {
+        "today": date.today().isoformat(),
         "portfolio": overview["summary"],
         "projects": [
             {
@@ -423,11 +431,26 @@ def _chat_snapshot(db: Session, user) -> dict:
                 "health": c["health"], "health_reasons": c["health_reasons"],
                 "progress_pct": c["progress_pct"], "overdue_tasks": c["overdue_tasks"],
                 "overdue_task_titles": c["overdue_titles"],
+                "unassigned_tasks": c["tasks"]["unassigned"],
                 "next_deadline": c["next_deadline"], "planned_end": c["planned_end"],
                 "drafts_pending": c["requirements"]["draft"],
             }
             for c in overview["projects"]
-        ],        "resources": {
+        ],
+        "people": [
+            {
+                "name": r["name"], "role": r["role"],
+                "project_id": r["project_id"], "project_name": r["project_name"],
+                "hours_per_week": r["hours_per_week"],
+                "capacity_hours_per_week": r["capacity_hours_per_week"],
+                "utilization_pct": r["utilization_pct"],
+                "assigned_tasks": r["assigned_tasks"],
+                "window_start": r["window_start"], "window_end": r["window_end"],
+            }
+            for r in people[:80]
+        ],
+        "cross_project_overload": cross_project_overload_from_rows(resources["members"]),
+        "resources": {
             "summary": resources["summary"],
             "conflicts": resources["conflicts"],
             # only the notable people keep the payload small for the chat
@@ -485,6 +508,20 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         suggestions.append({"title": s.title, "action": s.action, "project_id": s.project_id})
     suggestions = suggestions[:3]
 
+    # options are advisory text only; cap them and drop blanks/duplicates so the UI stays calm
+    options = []
+    seen_titles = set()
+    for o in parsed.options:
+        title = o.title.strip()
+        detail = o.detail.strip()
+        key = title.casefold()
+        if not title or not detail or key in seen_titles:
+            continue
+        seen_titles.add(key)
+        options.append({"title": title, "detail": detail, "tradeoff": o.tradeoff.strip()})
+        if len(options) == 3:
+            break
+
     write_audit(
         db,
         actor=user.email,
@@ -492,10 +529,11 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         entity_type="portfolio",
         entity_id=None,
         after={"run_id": run.run_id, "prompt_version": ASSISTANT_PROMPT_VERSION,
-               "suggestions": len(suggestions)},
+               "suggestions": len(suggestions), "options": len(options)},
     )
     return {
         "reply": parsed.reply,
+        "options": options,
         "suggestions": suggestions,
         "run_id": run.run_id,
         "trace_id": run.trace_id,

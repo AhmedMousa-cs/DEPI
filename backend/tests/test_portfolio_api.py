@@ -1,6 +1,7 @@
 """M7 PM command center: portfolio overview/resources/risks are deterministic; the
 PM assistant chat is the only LLM path (patched here) and is sanitised by code."""
 from datetime import date, datetime, timedelta, timezone
+import json
 
 import pytest
 from sqlalchemy import select
@@ -197,6 +198,7 @@ def _fake_llm(parsed: PortfolioChatOutput):
     def fake(**kwargs):
         assert kwargs["project_id"] is None and kwargs["job_id"] is None
         assert kwargs["agent"] == "pm_assistant"
+        assert kwargs["prompt_version"].startswith("pm_assistant_")
         return StructuredRun(parsed=parsed, run_id=None, usage=None, cost_usd=0,
                              pricing_configured=False, attempts=1, trace_id=None)
     return fake
@@ -207,6 +209,15 @@ def no_langfuse(monkeypatch):
     monkeypatch.setattr("app.services.portfolio.run_structured",
                         _fake_llm(PortfolioChatOutput(
                             reply="Two projects need attention.",
+                            options=[
+                                {"title": "   ", "detail": "Dropped by the sanitiser."},
+                                {"title": "Rebalance the hours", "detail": "Move two tasks to a lighter person.",
+                                 "tradeoff": "Needs role confirmation."},
+                                {"title": "Shift the end date", "detail": "Move the deadline one week.",
+                                 "tradeoff": "Client-facing date changes."},
+                                {"title": "Cut scope", "detail": "Drop the lowest-value story.",
+                                 "tradeoff": "Less scope delivered."},
+                            ],
                             suggestions=[
                                 {"title": "Open Risk project", "action": "open_project", "project_id": 999},
                                 {"title": "Decide drafts", "action": "review_drafts", "project_id": None},
@@ -225,6 +236,11 @@ def test_chat_is_pm_only(no_langfuse):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["reply"] == "Two projects need attention."
+    # options are text-only advice: blank titles are dropped and the list stays small
+    assert [o["title"] for o in body["options"]] == [
+        "Rebalance the hours", "Shift the end date", "Cut scope",
+    ]
+    assert body["options"][1]["tradeoff"] == "Client-facing date changes."
     # sanitised: the invented project id is dropped, the unknown action is dropped,
     # and only the dashboard-performable suggestion survives
     assert body["suggestions"] == [
@@ -243,15 +259,20 @@ def test_chat_rejects_history_without_a_user_message(no_langfuse):
 def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
     pm = pm_headers()
     pid = make_project(pm, name="History project")["id"]
+    member = _seed_member(pid, "Ahmed Advisor", capacity=20.0)
     _seed_story_task(pid, "Overdue work", estimate=8, start=TODAY - timedelta(days=9),
-                     end=TODAY - timedelta(days=2))
+                     end=TODAY - timedelta(days=2), member_id=member)
+    _seed_story_task(pid, "Unassigned work", estimate=6, start=TODAY, end=TODAY + timedelta(days=4))
     messages = [{"role": "user", "content": f"message {i}"} for i in range(20)]
 
     captured = {}
 
     def spy(**kwargs):
         captured["payload"] = kwargs["messages"][1]["content"]
-        return _fake_llm(PortfolioChatOutput(reply="ok", suggestions=[]))(**kwargs)
+        return _fake_llm(PortfolioChatOutput(
+            reply="ok",
+            options=[{"title": f"Option {i}", "detail": "Detail"} for i in range(4)],
+            suggestions=[]))(**kwargs)
 
     from app.services import portfolio as pf
     orig = pf.run_structured
@@ -261,6 +282,14 @@ def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
     finally:
         pf.run_structured = orig
     assert r.status_code == 200
+    assert len(r.json()["options"]) == 3  # cap enforced by code, not by the model
     payload = captured["payload"]
     assert "message 19" in payload and "message 0" not in payload  # last-N history
     assert "History project" in payload and "Overdue work" in payload  # snapshot included
+    # the advisory snapshot carries the assignment facts, not just project health
+    snapshot = json.loads(payload)["snapshot"]
+    assert "today" in snapshot
+    assert any(p["name"] == "Ahmed Advisor" and p["project_id"] == pid
+               for p in snapshot["people"])
+    assert "cross_project_overload" in snapshot
+    assert any(p["id"] == pid and p["unassigned_tasks"] == 1 for p in snapshot["projects"])

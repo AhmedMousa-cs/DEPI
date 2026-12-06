@@ -99,13 +99,17 @@ const AR = {
   "scope": "نطاق",
   "resource": "موارد",
   "NEXUS Assistant": "مساعد NEXUS",
-  "Answers from the live portfolio snapshot · one LLM turn per message": "إجابات من اللقطة الحية للمحفظة · نداء LLM واحد لكل رسالة",
-  "Ask about your projects, resources or risks…": "اسأل عن مشاريعك أو مواردك أو مخاطرك…",
+  "Advisory only · answers from the live snapshot · you record every decision": "استشارة فقط · إجابات من اللقطة الحية · أنت تسجّل كل قرار",
+  "Describe a problem, or ask for options…": "اوصف مشكلة، أو اطلب مقارنة حلول…",
   "Send": "إرسال",
-  "I read your live portfolio — projects, resources, risks. Ask me anything, or start with:": "أقرأ محفظتك الحية — مشاريع وموارد ومخاطر. اسألني أي حاجة، أو ابدأ بـ:",
+  "I read your live portfolio — projects, people, resources and risks. Describe the problem, or ask me to compare options:": "أقرأ محفظتك الحية — مشاريع وأفراد وموارد ومخاطر. اوصف المشكلة، أو اطلب مني مقارنة حلول:",
   "What needs my attention most today?": "إيه أهم حاجة تحتاج انتباهي النهاردة؟",
-  "Who is overloaded right now?": "مين محمّل فوق طاقته دلوقتي؟",
-  "Which risks should I act on first?": "أنهي مخاطر أتعامل معاها الأول؟",
+  "Who is overloaded right now, and why?": "مين محمّل فوق طاقته دلوقتي وليه؟",
+  "Give me options for the biggest schedule risk": "اعرض عليّ حلول لأكبر خطر في الجدول",
+  "Should I move work between people? Compare the trade-offs": "أنقل شغل بين الناس؟ قارن المقابل",
+  "Trade-off": "المقابل",
+  "Discuss this option": "ناقش الخيار ده",
+  "I could not answer just now: ": "مقدرتش أجاوب دلوقتي: ",
   "The AI assistant is available to the Project Manager.": "المساعد الذكي متاح لمدير المشروع.",
   "Plan review": "مراجعة الخطة",
   "Refresh": "تحديث",
@@ -782,13 +786,44 @@ function pfRisks() {
   return `<div class="pf-chips">${pfChip(s.total, t("Open risks"), s.total ? "warn" : "ok")}${s.critical ? pfChip(s.critical, t("Critical"), "bad") : ""}${pfChip(s.high, t("High severity"), s.high ? "bad" : "ok")}${pfChip(s.medium, t("Medium severity"), "")}</div>${chart}${sections || `<div class="empty"><div class="empty-icon">🎉</div><h3>${t("No risks detected")}</h3><p>${t("Everything is on track — keep it that way.")}</p></div>`}`;
 }
 
+function pfRich(text) {
+  return esc(text)
+    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|\n)[-*] /g, "$1• ");
+}
+
 function pfAssistant() {
-  if (!isPM()) return `<div class="callout warning">The AI assistant is available to the Project Manager.</div>`;
+  if (!isPM()) return `<div class="callout warning">${t("The AI assistant is available to the Project Manager.")}</div>`;
   const pf = pfState();
-  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble">${esc(m.content)}</div>${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
-  const hello = pf.chat.length ? "" : `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div style="max-width:78%;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="pf-bubble">I read your live portfolio — projects, resources, risks. Ask me anything, or start with:</div><div class="pf-suggest">${[["What needs my attention most today?"], ["Who is overloaded right now?"], ["Which risks should I act on first?"]].map(q => `<button class="btn btn-secondary btn-small" data-action="pf-starter" data-text="${esc(q[0])}">${esc(q[0])}</button>`).join("")}</div></div></div>`;
+  const options = (m, i) => (m.options && m.options.length) ? `<div class="pf-options">${m.options.map((o, j) => `<div class="pf-option"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b></div><p dir="auto">${esc(o.detail)}</p>${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}<button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button></div>`).join("")}</div>` : "";
+  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
+  const starters = [
+    "What needs my attention most today?",
+    "Who is overloaded right now, and why?",
+    "Give me options for the biggest schedule risk",
+    "Should I move work between people? Compare the trade-offs",
+  ];
+  const hello = pf.chat.length ? "" : `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div style="max-width:78%;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="pf-bubble">${t("I read your live portfolio — projects, people, resources and risks. Describe the problem, or ask me to compare options:")}</div><div class="pf-suggest">${starters.map(q => `<button class="btn btn-secondary btn-small" data-action="pf-starter" data-text="${esc(q)}">${esc(t(q))}</button>`).join("")}</div></div></div>`;
   const typing = pf.busy ? `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div class="pf-bubble pf-typing"><span></span><span></span><span></span></div></div>` : "";
-  return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>NEXUS Assistant</b><small>Answers from the live portfolio snapshot · one LLM turn per message</small></div></div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="Ask about your projects, resources or risks…" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>Send</button></div></div>`;
+  return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>${t("NEXUS Assistant")}</b><small>${t("Advisory only · answers from the live snapshot · you record every decision")}</small></div></div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="${t("Describe a problem, or ask for options…")}" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>${t("Send")}</button></div></div>`;
+}
+
+async function pfSend(text) {
+  const pf = pfState();
+  if (!text || pf.busy) return;
+  pf.chat.push({ role: "user", content: text });
+  pf.busy = true; render();
+  try {
+    const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
+    const res = await post("/portfolio/chat", { messages: history });
+    pf.chat.push({ role: "assistant", content: res.reply, options: res.options || [], suggestions: res.suggestions || [] });
+  } catch (e) {
+    if (e.message === "unauthorized") throw e;
+    pf.chat.push({ role: "assistant", content: t("I could not answer just now: ") + e.message, options: [], suggestions: [] });
+  }
+  pf.busy = false; render();
+  const el = document.getElementById("pf-input"); if (el) el.focus();
+  pfScrollChat();
 }
 
 const PF_DECISION_RULES = {
@@ -1311,41 +1346,19 @@ const actions = {
     render();
     if (pf.tab === "decisions") loadPf();
   },
-  "pf-send": async () => {
-    const pf = pfState();
+  "pf-send": () => {
     const input = document.getElementById("pf-input");
-    const text = (input && input.value || "").trim();
-    if (!text || pf.busy) return;
-    pf.chat.push({ role: "user", content: text });
-    pf.busy = true; render();
-    try {
-      const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
-      const res = await post("/portfolio/chat", { messages: history });
-      pf.chat.push({ role: "assistant", content: res.reply, suggestions: res.suggestions || [] });
-    } catch (e) {
-      if (e.message === "unauthorized") throw e;
-      pf.chat.push({ role: "assistant", content: "I could not answer just now: " + e.message, suggestions: [] });
-    }
-    pf.busy = false; render();
-    const el = document.getElementById("pf-input"); if (el) el.focus();
-    pfScrollChat();
+    return pfSend(((input && input.value) || "").trim());
   },
-  "pf-starter": async t => {
+  "pf-starter": t => pfSend(t.dataset.text),
+  "pf-option": t => {
     const pf = pfState();
-    if (pf.busy) return;
-    pf.chat.push({ role: "user", content: t.dataset.text });
-    pf.busy = true; render();
-    try {
-      const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
-      const res = await post("/portfolio/chat", { messages: history });
-      pf.chat.push({ role: "assistant", content: res.reply, suggestions: res.suggestions || [] });
-    } catch (e) {
-      if (e.message === "unauthorized") throw e;
-      pf.chat.push({ role: "assistant", content: "I could not answer just now: " + e.message, suggestions: [] });
-    }
-    pf.busy = false; render();
-    const el = document.getElementById("pf-input"); if (el) el.focus();
-    pfScrollChat();
+    const msg = pf.chat[Number(t.dataset.msg)];
+    const opt = msg && msg.options && msg.options[Number(t.dataset.i)];
+    if (!opt) return;
+    return pfSend(state.lang === "ar"
+      ? `خلينا نتعمق في الخيار "${opt.title}": إيه اللي أحتاج أتأكد منه قبل ما أختاره، وإيه أول خطوة عملية؟`
+      : `Let's go deeper on "${opt.title}": what should I verify before choosing it, and what is the first concrete step?`);
   },
   "pf-refresh": async () => {
     const pf = pfState();

@@ -3,7 +3,7 @@
 This is the ONLY place a knowledge-graph edge is produced by a model. It is structurally
 candidate-only: the Pydantic schema the model fills in has no ``verification_status`` field, and
 ``save_candidate_edges`` hardcodes ``verification_status="candidate"``. Only the PM review
-endpoint (a later phase) can promote an edge to ``verified``.
+endpoint (``POST /projects/{id}/knowledge-graph/edges/{edge_id}/verify``) promotes an edge.
 
 Source text is untrusted: it is wrapped with ``injection_guard.wrap_untrusted`` before it ever
 reaches the model, and each ``exact_quote`` is checked with ``quotes.verify_quote``. An

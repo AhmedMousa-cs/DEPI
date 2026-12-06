@@ -13,6 +13,7 @@ from app.api.decisions import router as decisions_router
 from app.api.events import router as events_router
 from app.api.graph import router as graph_router
 from app.api.jobs import router as jobs_router
+from app.api.knowledge_graph import router as knowledge_graph_router
 from app.api.plan import router as plan_router
 from app.api.planning import router as planning_router
 from app.api.portfolio import router as portfolio_router
@@ -51,6 +52,7 @@ app.include_router(team_router)
 app.include_router(jobs_router)
 app.include_router(orchestrator_router)
 app.include_router(graph_router)
+app.include_router(knowledge_graph_router)
 app.include_router(portfolio_router)
 app.include_router(reports_router)
 app.include_router(review_router)

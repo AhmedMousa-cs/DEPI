@@ -241,6 +241,13 @@ def test_direct_relationships_returns_both_directions_and_is_project_scoped():
         assert result["node"]["entity_table"] == "tasks"
         assert any(edge["relation_type"] == "CONTAINS_TASK" for edge in result["edges_in"])
         assert any(edge["relation_type"] == "ASSIGNED_TO" for edge in result["edges_out"])
+        # Every edge endpoint has a label, so a caller never has to resolve a bare node id.
+        endpoints = {
+            edge["target_node_id"] for edge in result["edges_out"]
+        } | {edge["source_node_id"] for edge in result["edges_in"]}
+        labels = {row["id"]: row["label"] for row in result["neighbors"]}
+        assert endpoints <= set(labels)
+        assert all(label for label in labels.values())
 
         unknown = direct_relationships(db, project_id=pid, entity_table="tasks", entity_id=999999)
         assert "error" in unknown

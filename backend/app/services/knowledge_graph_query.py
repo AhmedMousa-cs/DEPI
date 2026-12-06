@@ -98,6 +98,34 @@ class Subgraph:
     truncated: bool = False
 
 
+# The production traversal. Kept as a module constant so tests can EXPLAIN the exact query.
+TRAVERSAL_SQL = text(
+    """
+    WITH RECURSIVE walk(node_id, hop) AS (
+        SELECT CAST(:start_id AS INTEGER), 0
+        UNION
+        SELECT CASE WHEN e.source_node_id = w.node_id
+                    THEN e.target_node_id ELSE e.source_node_id END,
+               w.hop + 1
+        FROM walk w
+        JOIN knowledge_edges e
+          ON e.project_id = :project_id
+         AND (e.source_node_id = w.node_id OR e.target_node_id = w.node_id)
+        JOIN knowledge_nodes n
+          ON n.id = CASE WHEN e.source_node_id = w.node_id
+                         THEN e.target_node_id ELSE e.source_node_id END
+         AND n.project_id = :project_id
+        WHERE w.hop < :depth
+    )
+    SELECT node_id, MIN(hop) AS hop
+    FROM walk
+    GROUP BY node_id
+    ORDER BY hop, node_id
+    LIMIT :limit
+    """
+)
+
+
 def query_terms(query: str | None, *, max_terms: int = 8) -> list[str]:
     """Normalise a question into deterministic search terms (no stemming, no embeddings)."""
     tokens = re.findall(r"[^\W_]+", (query or "").lower(), flags=re.UNICODE)
@@ -172,51 +200,66 @@ def direct_relationships(
     """Return the 1-hop neighbours of ``entity_table:entity_id`` inside one project.
 
     Returns ``{"error": ...}`` when the entity has no node in this project, so a caller can
-    distinguish "unknown" from "no relationships".
+    distinguish "unknown" from "no relationships". The payload includes a ``neighbors`` list
+    with labels: an edge alone carries node ids, and an agent must be able to name what it
+    connects without a second lookup.
     """
-    node = db.scalar(
-        select(KnowledgeNode).where(
+    node_id = db.scalar(
+        select(KnowledgeNode.id).where(
             KnowledgeNode.project_id == project_id,
             KnowledgeNode.entity_table == entity_table,
             KnowledgeNode.entity_id == entity_id,
         )
     )
-    if node is None:
+    if node_id is None:
         return {"error": f"no knowledge node for {entity_table}.{entity_id}"}
+    detail = node_detail(db, project_id=project_id, node_id=int(node_id))
+    if detail is None:  # the node was deleted between the two reads
+        return {"error": f"no knowledge node for {entity_table}.{entity_id}"}
+    return detail
 
-    # Both endpoints must live in this project, so a corrupt edge row can never expose a
-    # foreign node id through the neighbour listing.
+
+def node_detail(db: Session, *, project_id: int, node_id: int) -> dict[str, Any] | None:
+    """Detail for one project node plus its 1-hop neighbours.
+
+    Returns None when the node does not belong to *project_id*. Both edge endpoints are checked
+    against the project, so a corrupt cross-project edge cannot leak a foreign node.
+    """
+    node = get_node(db, project_id=project_id, node_id=node_id)
+    if node is None:
+        return None
+
     source_node = aliased(KnowledgeNode)
     target_node = aliased(KnowledgeNode)
-    both_endpoints_local = (
+    both_local = (
         select(KnowledgeEdge)
         .join(source_node, source_node.id == KnowledgeEdge.source_node_id)
         .join(target_node, target_node.id == KnowledgeEdge.target_node_id)
         .where(
             source_node.project_id == project_id,
             target_node.project_id == project_id,
+            KnowledgeEdge.project_id == project_id,
         )
     )
-    edges_out = list(
+    edges_out = list(db.scalars(both_local.where(KnowledgeEdge.source_node_id == node.id)
+                                .order_by(KnowledgeEdge.id)))
+    edges_in = list(db.scalars(both_local.where(KnowledgeEdge.target_node_id == node.id)
+                               .order_by(KnowledgeEdge.id)))
+    neighbour_ids = sorted(
+        {edge.target_node_id for edge in edges_out} | {edge.source_node_id for edge in edges_in}
+    )
+    neighbours = list(
         db.scalars(
-            both_endpoints_local.where(
-                KnowledgeEdge.project_id == project_id,
-                KnowledgeEdge.source_node_id == node.id,
-            ).order_by(KnowledgeEdge.id)
+            select(KnowledgeNode)
+            .where(KnowledgeNode.id.in_(neighbour_ids), KnowledgeNode.project_id == project_id)
+            .order_by(KnowledgeNode.id)
         )
-    )
-    edges_in = list(
-        db.scalars(
-            both_endpoints_local.where(
-                KnowledgeEdge.project_id == project_id,
-                KnowledgeEdge.target_node_id == node.id,
-            ).order_by(KnowledgeEdge.id)
-        )
-    )
+    ) if neighbour_ids else []
     return {
         "node": node_dict(node),
         "edges_out": [edge_dict(edge) for edge in edges_out],
         "edges_in": [edge_dict(edge) for edge in edges_in],
+        "neighbors": [node_dict(item) for item in neighbours],
     }
 
 
@@ -232,31 +275,7 @@ def subgraph_around(
     if get_node(db, project_id=project_id, node_id=start_node_id) is None:
         return Subgraph(nodes=[], edges=[], truncated=False)
 
-    walk_sql = text(
-        """
-        WITH RECURSIVE walk(node_id, hop) AS (
-            SELECT CAST(:start_id AS INTEGER), 0
-            UNION
-            SELECT CASE WHEN e.source_node_id = w.node_id
-                        THEN e.target_node_id ELSE e.source_node_id END,
-                   w.hop + 1
-            FROM walk w
-            JOIN knowledge_edges e
-              ON e.project_id = :project_id
-             AND (e.source_node_id = w.node_id OR e.target_node_id = w.node_id)
-            JOIN knowledge_nodes n
-              ON n.id = CASE WHEN e.source_node_id = w.node_id
-                             THEN e.target_node_id ELSE e.source_node_id END
-             AND n.project_id = :project_id
-            WHERE w.hop < :depth
-        )
-        SELECT node_id, MIN(hop) AS hop
-        FROM walk
-        GROUP BY node_id
-        ORDER BY hop, node_id
-        LIMIT :limit
-        """
-    )
+    walk_sql = TRAVERSAL_SQL
     rows = list(
         db.execute(
             walk_sql,
@@ -325,12 +344,15 @@ def search_nodes(
     query: str | None = None,
     node_type: str | None = None,
     limit: int = 50,
+    offset: int = 0,
 ) -> list[KnowledgeNode]:
     """Search this project's nodes by label/metadata terms and/or exact ``node_type``.
 
-    Results are ranked by term overlap, then by id, so callers get a stable order.
+    Results are ranked by term overlap, then by id, so callers get a stable order. ``offset``
+    enables deterministic paging without changing the default single-page behaviour.
     """
     limit = _clamp(limit, low=1, high=MAX_LIMIT)
+    offset = _clamp(offset, low=0, high=100_000)
     terms = query_terms(query)
     if query and not terms:
         return []
@@ -348,8 +370,10 @@ def search_nodes(
         stmt = stmt.where(or_(*filters))
         candidates = list(db.scalars(stmt))
         candidates.sort(key=lambda node: (-node_score(node, terms), node.id))
-        return candidates[:limit]
-    return list(db.scalars(stmt.order_by(KnowledgeNode.id).limit(limit)))
+        return candidates[offset:offset + limit]
+    return list(
+        db.scalars(stmt.order_by(KnowledgeNode.id).offset(offset).limit(limit))
+    )
 
 
 def overview(db: Session, *, project_id: int) -> dict[str, Any]:

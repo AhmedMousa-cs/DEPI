@@ -6,7 +6,7 @@ from langchain.agents.middleware import AgentMiddleware  # noqa: F401  (import c
 
 from app.agents.agent4_testing import InMemoryPlanStore, sample_snapshot
 from app.schemas.plan import RiskDraft
-from app.tools.plan_tools import READ_TOOL_NAMES, WRITE_TOOL_NAMES, build_plan_tools
+from app.tools.plan_tools import ON_DEMAND_READ_TOOL_NAMES, READ_TOOL_NAMES, WRITE_TOOL_NAMES, build_plan_tools
 
 
 def tools_by_name():
@@ -232,7 +232,7 @@ def test_bundled_evidence_carries_open_risks_and_the_approved_diff_within_payloa
     open_risk = {"id": 99, "title": "Downstream handoff", "severity": "high", "likelihood": "medium"}
     store = InMemoryPlanStore(successor, approved_snapshot=approved, brief=source, approved_risks=[open_risk])
     _, [(_, payload)] = _review_tool_steps(store, [(("get_review_evidence", {}),)], bundled_reads=True)
-    assert set(payload) == set(READ_TOOL_NAMES) - {"search_project_notes"}  # search is on-demand, not bundled
+    assert set(payload) == set(READ_TOOL_NAMES) - set(ON_DEMAND_READ_TOOL_NAMES)  # on-demand reads stay out of the bundle
     assert payload["get_open_risks"]["approved_plan_risks"]["items"] == [[99, "Downstream handoff", "high", "medium"]]
     diff = payload["get_plan_diff"]
     assert diff["against_version"] == 1

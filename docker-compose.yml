@@ -21,6 +21,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     env_file: .env
+    environment:
+      RUN_TESTS_IN_DOCKER: "1"
     command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     ports:
       - "8000:8000"

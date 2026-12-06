@@ -40,6 +40,7 @@ NEXUS splits the job:
 | 10 | **Changes** | — | Field-level diff, deterministic impact, a staged draft plan | PM accepts a proposal → approves the draft in Plan review |
 | 11 | **Portfolio** | — | Cross-project health, resources, risks, assistant chat | PM only |
 | 12 | **Report** | — | PDF status report with Gantt, risks and Arabic shaping | PM only |
+| 13 | **Knowledge graph** | GraphRAG | Project-scoped nodes and edges from real foreign keys, plus candidate concepts extracted from notes; cited, bounded retrieval for questions such as "what depends on this task?" | PM reviews candidate edges before they count as verified |
 
 Everything is available in **English and Arabic (RTL)**, with a **dark mode**.
 
@@ -66,11 +67,14 @@ flowchart LR
         Graph[Unified LangGraph orchestrator]
         Agents[Agents 1–4<br/>extract · plan · schedule · review]
         Rules[Deterministic services<br/>dates · capacity · conflicts · health]
+        GraphRAG[GraphRAG<br/>project-scoped, cited graph retrieval]
         FastAPI -->|enqueue| Jobs
         Jobs -->|claim and execute| Worker
         Worker --> Graph
+        Worker --> GraphRAG
         Graph --> Agents
         Agents --> Rules
+        Agents --> GraphRAG
     end
 
     subgraph Data[Persistence]
@@ -93,7 +97,7 @@ flowchart LR
     classDef data fill:#fff4df,stroke:#c18a24,color:#493817
     classDef external fill:#f3edff,stroke:#7755aa,color:#302345
     class Browser,SPA ui
-    class FastAPI,Jobs,Worker,Graph,Agents,Rules service
+    class FastAPI,Jobs,Worker,Graph,Agents,Rules,GraphRAG service
     class DB,Checkpoints data
     class Model,Trace external
 ```
@@ -145,6 +149,10 @@ flowchart TD
 - **Verdict consistency**: a `blocked` verdict cannot carry an `approve` recommendation.
 - **Budgets are enforced server-side** (`LLM_MAX_TOKENS_PER_JOB`, `LLM_DAILY_BUDGET_USD`).
 - **Uploaded documents are treated as untrusted input** (`services/injection_guard.py`).
+- **Graph facts are derived, not invented**: nodes and edges come from real foreign keys or a
+  stored evidence reference and are `verified` by construction. A model can only add a
+  `candidate` concept with a quoted source; the PM review endpoint is the only promotion path,
+  and any candidate edge lowers GraphRAG confidence to `medium`.
 - **Every decision writes an audit row** (`audit_log`): who, what, before/after.
 - **One gate for every change**: Agent 3 re-runs, selective rebuilds and applied decisions all emit a
   draft; only Plan review publishes. A rebuild refuses (`409`) while another draft is open.
@@ -248,10 +256,11 @@ make eval-agent1
 make eval-agent2
 make eval-agent2-quality
 make eval-agent4
+make eval-graphrag          # opt-in GraphRAG grounding judge (skipped without GROQ_API_KEY)
 ```
 
-Current state: **639 backend tests**, 48 test modules, deterministic golden projects A/B/C, and a
-DeepEval tool-correctness suite for Agent 4.
+Current state: **792 backend tests**, 82 test modules, deterministic golden projects A/B/C, a
+DeepEval tool-correctness suite for Agent 4, and graph API/security/performance coverage.
 
 > Run only **one** pytest session at a time — every run rebuilds the shared `nexus_test` database.
 
@@ -267,16 +276,18 @@ backend/
   app/
     api/            FastAPI routers (auth, projects, sources, scope, planning,
                     scheduling, plan, changes, events, rebuild, decisions,
-                    portfolio, reports, jobs, users)
-    agents/         Agent 1–4 + prompts (versioned .md files) + deterministic checks
+                    knowledge-graph, portfolio, reports, jobs, users)
+    agents/         Agent 1–4 + graph concept extraction + prompts (versioned .md files)
+                    + deterministic checks
     services/       jobs queue, plan versions/gate, plan health & rules, delivery,
                     portfolio, changes, rebuild, decisions, event interpreter,
-                    PDF reports, injection guard
-    tools/          validated LLM tools (compute_dates, capacity, conflicts, save_*)
+                    knowledge graph builder/query, GraphRAG, PDF reports, injection guard
+    tools/          validated LLM tools (compute_dates, capacity, conflicts,
+                    graph reads, save_*)
     db/             SQLAlchemy models + session
     schemas/        Pydantic contracts
-  alembic/versions/ 17 migrations, single head
-  tests/            54 pytest modules
+  alembic/versions/ 22 migrations, single head
+  tests/            pytest modules, including graph API, security and performance
 frontend/
   index.html        cache-busted app.js / styles.css
   app.js            single-file SPA: views, actions, polling, i18n (EN/AR)
@@ -298,7 +309,7 @@ demo_data/          brief, transcript and team CSV for the demo project
 | File | Contents |
 |---|---|
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Milestone-by-milestone evidence log (the source of truth) |
-| [`docs/decisions.md`](docs/decisions.md) | Architecture Decision Records (ADR-001 → ADR-026) |
+| [`docs/decisions.md`](docs/decisions.md) | Architecture Decision Records (ADR-001 → ADR-032) |
 | [`docs/plan-approval.md`](docs/plan-approval.md) | How the approval gate and Agent 4 work |
 | [`docs/demo-script.md`](docs/demo-script.md) | End-to-end demo script: pipeline, gate, updates, rebuild, decisions |
 | [`docs/project-a-brief.md`](docs/project-a-brief.md) | Demo brief used by the script |
@@ -323,6 +334,9 @@ Honest list, so nobody is surprised in a demo:
   *Automatic checks only* button runs the same deterministic checks with no model call, so a
   demo never depends on the rate limit.
 - **No frontend test suite**; CI only syntax-checks the frontend JavaScript.
+- **GraphRAG is keyword + traversal, not embeddings.** Node search is deterministic term matching
+  and concept deduplication uses exact canonical keys, so paraphrases do not merge in v1.
+  Candidate concept extraction is best-effort per source and remains unverified until PM review.
 
 ---
 

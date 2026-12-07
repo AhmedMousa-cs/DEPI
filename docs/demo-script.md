@@ -377,3 +377,90 @@ without touching the live database: `pwsh scripts/restore-demo.ps1 -TargetDb nex
 
 Do **not** use `docker compose down -v` for a reset: it drops the volume and every published plan,
 then you are rebuilding the demo project from scratch on stage.
+
+
+---
+
+## Verified 3-Project End-to-End Script (v1.0-mvp)
+
+The commands below were executed end-to-end against `http://localhost:8000` using the three golden
+projects (`evals/golden/project-{a,b,c}-*`). Every request body uses UTF-8 encoding so Arabic and
+Unicode transcripts pass cleanly.
+
+### 1. Authenticate & Create the 3 Projects
+
+```powershell
+$API = "http://localhost:8000"
+$PM = (Invoke-RestMethod -Method Post "$API/auth/login" -ContentType "application/json" `
+  -Body '{"email":"pm@nexus.test","password":"pm12345"}').access_token
+$H = @{ Authorization = "Bearer $PM" }
+
+function New-Proj($name, $goal, $briefPath, $txPath, $start, $end) {
+  $brief = [System.IO.File]::ReadAllText((Resolve-Path $briefPath))
+  $tx = [System.IO.File]::ReadAllText((Resolve-Path $txPath))
+  $body = @{ name=$name; goal=$goal; brief=$brief; transcript=$tx; start_date=$start; end_date=$end } | ConvertTo-Json -Depth 5
+  Invoke-RestMethod -Method Post "$API/projects" -Headers $H `
+    -ContentType "application/json; charset=utf-8" `
+    -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+}
+
+$pA = New-Proj "Project A: Clinic Booking" "Online clinic appointment booking" "evals/golden/project-a-brief.md" "evals/golden/project-a-transcript.txt" "2026-12-07" "2027-02-01"
+$pB = New-Proj "Project B: GreenCart" "Online grocery delivery" "evals/golden/project-b-brief.md" "evals/golden/project-b-transcript.txt" "2026-12-07" "2027-03-01"
+$pC = New-Proj "Project C: FixMate" "Home services marketplace" "evals/golden/project-c-brief.md" "evals/golden/project-c-transcript.txt" "2026-12-07" "2027-01-15"
+```
+
+- **Expected:** Three distinct project IDs returned (`A`, `B`, `C`), each in `setup` status with `2` sources (`Project Brief`, `Initial transcript`).
+
+### 2. Project A (Clinic Booking) — Team, Agent 1 Extraction & Scope Approval Gate
+
+```powershell
+Invoke-RestMethod -Method Post "$API/projects/$($pA.id)/team" -Headers $H `
+  -ContentType "application/json" `
+  -Body '{"name":"Dr. Sara","role_title":"Backend Dev","capacity_hours_per_week":40,"skills":["Python","FastAPI"]}'
+
+$orchA = Invoke-RestMethod -Method Post "$API/projects/$($pA.id)/orchestrator/start" -Headers $H
+# Poll /jobs/$($orchA.id) until status == "waiting_for_pm" (progress == 100)
+
+$reqsA = Invoke-RestMethod -Uri "$API/projects/$($pA.id)/requirements" -Headers $H
+$decBody = @{ ids = @($reqsA | ForEach-Object { $_.id }); decision = "approved" } | ConvertTo-Json
+Invoke-RestMethod -Method Post "$API/projects/$($pA.id)/requirements/decision" -Headers $H -ContentType "application/json" -Body $decBody
+Invoke-RestMethod -Method Post "$API/projects/$($pA.id)/scope/approve" -Headers $H -ContentType "application/json" -Body '{}'
+```
+
+- **Expected:**
+  - `GET /projects/{A}/requirements` returns extracted requirements (`18` on golden Project A).
+  - `POST /scope/approve` returns `{"project_status":"planning","gate":"completed",...,"counts":{"draft":0,"approved":18,"rejected":0,"unverified_drafts":0}}`.
+  - **Capture:** Screenshot of **Scope review** tab and Langfuse trace ID from `agent_runs` (when `LANGFUSE_*` keys are set).
+
+### 3. Project B (GreenCart) — Multi-Project Isolation & Knowledge Graph Rebuild
+
+```powershell
+Invoke-RestMethod -Method Post "$API/projects/$($pB.id)/knowledge-graph/rebuild" -Headers $H
+Invoke-RestMethod -Uri "$API/projects/$($pB.id)/knowledge-graph/overview" -Headers $H
+```
+
+- **Expected:** `total_nodes: 12`, `total_edges: 10` (`2` `source` nodes, `10` `concept` nodes linked to their source via `candidate` `RELATED_TO` edges), completely isolated from Project A and Project C.
+
+### 4. Project C (FixMate) — Portfolio, Supervisor & GraphRAG Grounding
+
+```powershell
+Invoke-RestMethod -Method Post "$API/projects/$($pC.id)/knowledge-graph/rebuild" -Headers $H
+Invoke-RestMethod -Uri "$API/projects/$($pC.id)/knowledge-graph/overview" -Headers $H
+Invoke-RestMethod -Method Post "$API/projects/$($pC.id)/knowledge-graph/query" -Headers $H `
+  -ContentType "application/json" -Body '{"question":"What services does FixMate support?"}'
+
+$cands = Invoke-RestMethod -Uri "$API/projects/$($pC.id)/knowledge-graph/candidates" -Headers $H
+Invoke-RestMethod -Method Post "$API/projects/$($pC.id)/knowledge-graph/edges/$($cands[0].id)/verify" -Headers $H `
+  -ContentType "application/json" -Body '{"decision":"verified"}'
+
+Invoke-RestMethod -Uri "$API/portfolio/overview" -Headers $H
+Invoke-RestMethod -Uri "$API/supervisor/recommendations" -Headers $H
+```
+
+- **Expected:**
+  - `overview`: `total_nodes: 20`, `total_edges: 18`.
+  - `query`: `entities: 20`, `relationships: 18`, `confidence: "medium"` (until all returned edges are verified).
+  - `verify`: promotes the selected edge to `verification_status: "verified"` and writes an audit row.
+  - `portfolio/overview`: lists all projects (`summary.total >= 3`).
+  - `supervisor/recommendations`: returns deterministic portfolio alerts once projects have approved tasks/milestones/blockers.
+  - **Capture:** Screenshot of **Knowledge Graph** tab (`http://localhost:8080`) showing connected subgraph, **Selected entity**, and **Candidate edges**, plus **Decision center** recommendations.

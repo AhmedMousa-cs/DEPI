@@ -26,7 +26,7 @@ const isActiveJob = job => job && ["queued", "running"].includes(job.status);
 /* ---------- helpers ---------- */
 function esc(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 function fmtDate(v) { return v ? new Date(v + "T12:00:00").toLocaleDateString(state.lang === "ar" ? "ar" : undefined, { month: "short", day: "numeric", year: "numeric" }) : t("Not set"); }
-function fmtDateTime(v) { return v ? new Date(v).toLocaleString() : ""; }
+function fmtDateTime(v) { return v ? new Date(v).toLocaleString(state.lang === "ar" ? "ar" : undefined, { dateStyle: "short", timeStyle: "short" }) : ""; }
 function kv(k, v) { return `<div class="keyval"><small>${esc(k)}</small><b>${esc(v)}</b></div>`; }
 function kvHtml(k, html) { return `<div class="keyval"><small>${esc(k)}</small><b>${html}</b></div>`; }
 function field(label, inner, full) { return `<div class="field${full ? " full" : ""}"><label>${label}</label>${inner}</div>`; }
@@ -517,6 +517,47 @@ const AR = {
   "Allocated on this project": "المخصص في هذا المشروع",
   "Leave blank to keep the current title": "اتركه فارغًا للاحتفاظ بالعنوان الحالي",
   "Defaults to your PM note or the recommendation reason": "يستخدم ملاحظتك أو سبب التوصية افتراضيًا",
+  "Knowledge Graph": "الرسم المعرفي",
+  "Deterministic edges from real foreign keys, plus candidate concepts extracted from notes. PM review decides what becomes verified.": "علاقات مؤكدة من مفاتيح البيانات الفعلية، ومفاهيم مرشحة مستخرجة من الملاحظات. مراجعة المدير هي التي تعتمد ما يصبح موثقًا.",
+  "Rebuild graph": "إعادة بناء الرسم",
+  "Nodes": "العقد",
+  "Edges": "العلاقات",
+  "Last rebuilt": "آخر بناء",
+  "Never": "أبدًا",
+  "Search nodes by label…": "ابحث عن عقدة بالاسم…",
+  "Search": "بحث",
+  "All node types": "كل أنواع العقد",
+  "All relationships": "كل العلاقات",
+  "Depth": "العمق",
+  "Graph": "الرسم",
+  "Click a node to inspect it. Dashed orange edges are candidate (unverified); solid edges are verified.": "اضغط على عقدة لفحصها. العلاقات البرتقالية المتقطعة مرشحة (غير معتمدة)، والعلاقات المتصلة معتمدة.",
+  "Selected entity": "العنصر المحدد",
+  "Select a node to inspect its relationships and evidence.": "اختر عقدة لفحص علاقاتها وأدلتها.",
+  "Ask the graph": "اسأل الرسم",
+  "Ask": "اسأل",
+  "e.g. What depends on the login task?": "مثال: إيه اللي يعتمد على مهمة تسجيل الدخول؟",
+  "Ask a question about connected tasks, risks, events or decisions. Answers are retrieved from PostgreSQL; no model invents a relationship.": "اسأل عن المهام أو المخاطر أو الأحداث أو القرارات المرتبطة. الإجابات مسترجعة من PostgreSQL؛ ولا موديل يخترع علاقة.",
+  "Candidate edges": "علاقات مرشحة",
+  "No unverified LLM edges are waiting for review.": "لا توجد علاقات مرشحة تنتظر المراجعة.",
+  "No graph yet": "لا يوجد رسم بعد",
+  "Run a rebuild to derive edges from this project's requirements, tasks, risks and events.": "شغّل إعادة البناء لاستخراج العلاقات من متطلبات المشروع ومهامه ومخاطره وأحداثه.",
+  "Entity": "الكيان",
+  "Canonical key": "المفتاح المرجعي",
+  "Outgoing": "صادرة",
+  "Incoming": "واردة",
+  "None.": "لا يوجد.",
+  "Neighbours": "العقد المجاورة",
+  "High confidence — every edge is verified": "ثقة عالية — كل العلاقات معتمدة",
+  "Medium — includes unverified candidate edges": "متوسطة — تشمل علاقات مرشحة غير معتمدة",
+  "Low — no verified relationship found": "منخفضة — لم يُعثر على علاقة معتمدة",
+  "truncated": "مختصر",
+  "No relationship matched the question.": "لا توجد علاقة مطابقة للسؤال.",
+  "No graph node matched that search.": "لا توجد عقدة مطابقة للبحث.",
+  "Rebuild queued. The graph refreshes when the worker finishes.": "تم جدولة إعادة البناء. يتحدث الرسم بعد انتهاء الـ worker.",
+  "Loading the knowledge graph…": "جارٍ تحميل الرسم المعرفي…",
+  "Project nodes": "عقد المشروع",
+  "click any node to inspect its neighborhood": "اضغط على أي عقدة لفحص جوارها",
+  "No node of that type in this project.": "لا توجد عقدة من هذا النوع في هذا المشروع.",
 };
 
 /* Regex rules for dynamic strings (numbers, dates) the exact map cannot cover. */
@@ -571,6 +612,8 @@ const AR_PATTERNS = [
   [/^(.+) is overallocated across projects$/, "$1 محمّل زيادة عبر المشاريع"],
   [/^(.+) has an open blocker for (\d+) days$/, "$1 لديها عائق مفتوح منذ $2 يوم"],
   [/^(.+) is near with unready tasks$/, "$1 قريبة مع مهام غير جاهزة"],
+  [/^Candidate edge approved\.$/, "تم اعتماد العلاقة المرشحة."],
+  [/^Candidate edge rejected\.$/, "تم رفض العلاقة المرشحة."],
 ];
 
 function t(s) { return state.lang === "ar" ? (AR[s] || s) : s; }
@@ -1177,7 +1220,7 @@ function kgLayout(nodes, edges) {
 function kgSvg(kg) {
   const allNodes = kg.subgraph?.nodes || [];
   if (!allNodes.length) {
-    return '<div class="empty"><div class="empty-icon">◎</div><h3>No graph yet</h3><p>Run a rebuild to derive edges from this project\'s requirements, tasks, risks and events.</p></div>';
+    return `<div class="empty"><div class="empty-icon">◎</div><h3>${t("No graph yet")}</h3><p>${t("Run a rebuild to derive edges from this project's requirements, tasks, risks and events.")}</p></div>`;
   }
   const relation = kg.relationFilter || "";
   const edges = (kg.subgraph?.edges || []).filter(edge => !relation || edge.relation_type === relation);
@@ -1203,7 +1246,7 @@ function kgSvg(kg) {
 
 function kgDetailPanel(kg) {
   const detail = kg.detail;
-  if (!detail) return '<p class="hint">Select a node to inspect its relationships and evidence.</p>';
+  if (!detail) return `<p class="hint">${t("Select a node to inspect its relationships and evidence.")}</p>`;
   const node = detail.node;
   const meta = Object.entries(node.metadata || {}).filter(([, value]) => value !== null && value !== "");
   const edgeRow = (edge, direction) => {
@@ -1213,44 +1256,49 @@ function kgDetailPanel(kg) {
   };
   const neighbours = detail.neighbors.map(item => `<button class="btn btn-secondary btn-small" data-action="kg-focus" data-id="${item.id}">${esc(item.label)}</button>`).join(" ");
   return `<div class="kg-detail-head"><span class="badge blue">${esc(node.node_type)}</span><b>${esc(node.label)}</b></div>
-    <div class="keyvals">${kv("Entity", node.entity_table ? `${node.entity_table}:${node.entity_id}` : "concept")}${kv("Canonical key", node.canonical_key)}</div>
+    <div class="keyvals">${kv(t("Entity"), node.entity_table ? `${node.entity_table}:${node.entity_id}` : "concept")}${kv(t("Canonical key"), node.canonical_key)}</div>
     ${meta.length ? `<div class="row-meta">${meta.map(([key, value]) => `<span class="badge">${esc(key)}: ${esc(value)}</span>`).join("")}</div>` : ""}
-    <h3 style="margin-top:14px">Outgoing (${detail.edges_out.length})</h3>
-    ${detail.edges_out.map(edge => edgeRow(edge, "out")).join("") || '<p class="hint">None.</p>'}
-    <h3 style="margin-top:14px">Incoming (${detail.edges_in.length})</h3>
-    ${detail.edges_in.map(edge => edgeRow(edge, "in")).join("") || '<p class="hint">None.</p>'}
-    ${neighbours ? `<h3 style="margin-top:14px">Neighbours</h3><div class="row-meta">${neighbours}</div>` : ""}`;
+    <h3 style="margin-top:14px">${t("Outgoing")} (${detail.edges_out.length})</h3>
+    ${detail.edges_out.map(edge => edgeRow(edge, "out")).join("") || `<p class="hint">${t("None.")}</p>`}
+    <h3 style="margin-top:14px">${t("Incoming")} (${detail.edges_in.length})</h3>
+    ${detail.edges_in.map(edge => edgeRow(edge, "in")).join("") || `<p class="hint">${t("None.")}</p>`}
+    ${neighbours ? `<h3 style="margin-top:14px">${t("Neighbours")}</h3><div class="row-meta">${neighbours}</div>` : ""}`;
 }
 
 function kgAnswerPanel(kg) {
   if (kg.busy) return '<div class="pf-bubble pf-typing"><span></span><span></span><span></span></div>';
   const answer = kg.answer;
-  if (!answer) return '<p class="hint">Ask a question about connected tasks, risks, events or decisions. Answers are retrieved from PostgreSQL; no model invents a relationship.</p>';
+  if (!answer) return `<p class="hint">${t("Ask a question about connected tasks, risks, events or decisions. Answers are retrieved from PostgreSQL; no model invents a relationship.")}</p>`;
   if (answer.error) return `<div class="callout warning">${esc(answer.error)}</div>`;
-  const conf = { high: ["ok", "High confidence — every edge is verified"], medium: ["warn", "Medium — includes unverified candidate edges"], low: ["bad", "Low — no verified relationship found"] }[answer.confidence] || ["", answer.confidence];
-  return `<div class="pf-msg assistant" style="max-width:100%"><div class="pf-bubble" style="max-width:100%"><div class="row-meta" style="margin-top:0"><span class="pf-pill ${conf[0]}"><i></i>${esc(conf[1])}</span>${answer.truncated ? '<span class="badge orange">truncated</span>' : ""}</div>
-    ${answer.reasoning_path.length ? `<ul>${answer.reasoning_path.map(line => `<li>${esc(line)}</li>`).join("")}</ul>` : '<p class="hint">No relationship matched the question.</p>'}
+  const conf = {
+    high: ["ok", t("High confidence — every edge is verified")],
+    medium: ["warn", t("Medium — includes unverified candidate edges")],
+    low: ["bad", t("Low — no verified relationship found")],
+  }[answer.confidence] || ["", answer.confidence];
+  return `<div class="pf-msg assistant" style="max-width:100%"><div class="pf-bubble" style="max-width:100%"><div class="row-meta" style="margin-top:0"><span class="pf-pill ${conf[0]}"><i></i>${esc(conf[1])}</span>${answer.truncated ? `<span class="badge orange">${t("truncated")}</span>` : ""}</div>
+    ${answer.reasoning_path.length ? `<ul dir="auto">${answer.reasoning_path.map(line => `<li>${esc(line)}</li>`).join("")}</ul>` : `<p class="hint">${t("No relationship matched the question.")}</p>`}
     ${answer.citations.length ? `<div class="row-meta">${answer.citations.slice(0, 10).map(citation => `<span class="badge">${esc(citation.citation)}</span>`).join("")}</div>` : ""}</div></div>`;
 }
 
 function kgCandidatePanel(kg) {
-  if (!kg.candidates.length) return '<p class="hint">No unverified LLM edges are waiting for review.</p>';
+  if (!kg.candidates.length) return `<p class="hint">${t("No unverified LLM edges are waiting for review.")}</p>`;
   return `<div class="decision-list">${kg.candidates.map(edge => `<div class="item-card"><div class="row-meta" style="margin-top:0"><span class="badge orange">candidate</span><b>${esc(edge.relation_type)}</b><span class="subtle">confidence ${esc(edge.confidence)}</span></div><p class="subtle">${esc(edge.source_label || "#" + edge.source_node_id)} → ${esc(edge.target_label || "#" + edge.target_node_id)}</p><p class="subtle">${esc(edge.evidence_text || edge.reason || "")}</p><div class="decision-options"><button class="btn btn-primary btn-small" data-action="kg-review" data-id="${edge.id}" data-decision="verified">Approve</button><button class="btn btn-danger btn-small" data-action="kg-review" data-id="${edge.id}" data-decision="rejected">Reject</button></div></div>`).join("")}</div>`;
 }
 
 function kgView() {
   const kg = kgState();
-  if (!kg.overview) return '<div class="empty"><div class="empty-icon">…</div><h3>Loading the knowledge graph…</h3></div>';
+  if (!kg.overview) return `<div class="empty"><div class="empty-icon">…</div><h3>${t("Loading the knowledge graph…")}</h3></div>`;
   const types = Object.keys(kg.overview.nodes_by_type || {});
   const relations = Object.keys(kg.overview.edges_by_type || {});
-  const typeOptions = `<option value="">All node types</option>${types.map(type => `<option value="${esc(type)}"${kg.typeFilter === type ? " selected" : ""}>${esc(type)}</option>`).join("")}`;
-  const relationOptions = `<option value="">All relationships</option>${relations.map(rel => `<option value="${esc(rel)}"${kg.relationFilter === rel ? " selected" : ""}>${esc(rel)}</option>`).join("")}`;
+  const typeOptions = `<option value="">${t("All node types")}</option>${types.map(type => `<option value="${esc(type)}"${kg.typeFilter === type ? " selected" : ""}>${esc(type)}</option>`).join("")}`;
+  const relationOptions = `<option value="">${t("All relationships")}</option>${relations.map(rel => `<option value="${esc(rel)}"${kg.relationFilter === rel ? " selected" : ""}>${esc(rel)}</option>`).join("")}`;
   const nodeChips = kg.nodes.map(node => `<button class="btn btn-small ${node.id === kg.focusId ? "btn-primary" : "btn-secondary"}" data-action="kg-focus" data-id="${node.id}" title="${esc(node.node_type)}">${esc((node.label || "").slice(0, 32))}</button>`).join("");
-  return `<div class="page-head"><div><div class="eyebrow">M9 · GraphRAG</div><h1>Knowledge Graph</h1><p>Deterministic edges from real foreign keys, plus candidate concepts extracted from notes. PM review decides what becomes verified.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary btn-small" data-action="kg-refresh">↻ Refresh</button>${isPM() ? '<button class="btn btn-primary btn-small" data-action="kg-rebuild">Rebuild graph</button>' : ""}</div></div>
-    <div class="grid stats kg-stats">${["total_nodes", "total_edges"].map(key => `<div class="stat"><div class="stat-icon">${key === "total_nodes" ? "◎" : "⇄"}</div><div><div class="label">${key === "total_nodes" ? "Nodes" : "Edges"}</div><div class="value">${esc(kg.overview[key])}</div></div></div>`).join("")}<div class="stat"><div class="stat-icon green">✓</div><div><div class="label">Last rebuilt</div><div class="value" style="font-size:13px">${esc(kg.overview.last_rebuilt_at ? fmtDateTime(kg.overview.last_rebuilt_at) : "Never")}</div></div></div></div>
-    <section class="card section-card"><div class="card-body kg-toolbar"><input id="kg-search" class="kg-search" value="${esc(kg.searchQuery || "")}" placeholder="Search nodes by label…" maxlength="200"><button class="btn btn-secondary btn-small" data-action="kg-search">Search</button><select onchange="kgSetType(this.value)">${typeOptions}</select><select onchange="kgSetRelation(this.value)">${relationOptions}</select><label class="subtle">Depth <input type="range" min="1" max="3" value="${kg.depth}" onchange="kgSetDepth(this.value)"></label></div>${nodeChips ? `<div class="card-body" style="padding-top:0"><div class="subtle" style="margin-bottom:6px">Project nodes (${kg.nodes.length}) — click any node to inspect its neighborhood:</div><div class="row-meta" style="max-height:110px;overflow-y:auto">${nodeChips}</div></div>` : ""}</section>
-    <div class="grid kg-grid"><section class="card section-card"><h2>Graph</h2><div class="kg-canvas">${kgSvg(kg)}</div><p class="hint">Click a node to inspect it. Dashed orange edges are candidate (unverified); solid edges are verified.</p></section><section class="card section-card"><h2>Selected entity</h2>${kgDetailPanel(kg)}</section></div>
-    <div class="grid kg-grid"><section class="card section-card"><h2>Ask the graph</h2><div class="kg-ask"><textarea id="kg-question" rows="2" maxlength="500" placeholder="e.g. What depends on the login task?"></textarea><button class="btn btn-primary btn-small" data-action="kg-ask"${kg.busy ? " disabled" : ""}>Ask</button></div><div class="pf-panel" style="margin-top:12px"><div class="pf-chat-scroll" style="height:auto;min-height:0;max-height:320px">${kgAnswerPanel(kg)}</div></div></section>${isPM() ? `<section class="card section-card"><h2>Candidate edges</h2>${kgCandidatePanel(kg)}</section>` : ""}</div>`;
+  return `<div class="page-head"><div><div class="eyebrow">M9 · GraphRAG</div><h1>${t("Knowledge Graph")}</h1><p>${t("Deterministic edges from real foreign keys, plus candidate concepts extracted from notes. PM review decides what becomes verified.")}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary btn-small" data-action="kg-refresh">↻ ${t("Refresh")}</button>${isPM() ? `<button class="btn btn-primary btn-small" data-action="kg-rebuild">${t("Rebuild graph")}</button>` : ""}</div></div>
+    <div class="grid stats kg-stats">${["total_nodes", "total_edges"].map(key => `<div class="stat"><div class="stat-icon">${key === "total_nodes" ? "◎" : "⇄"}</div><div><div class="label">${key === "total_nodes" ? t("Nodes") : t("Edges")}</div><div class="value">${esc(kg.overview[key])}</div></div></div>`).join("")}<div class="stat"><div class="stat-icon green">✓</div><div><div class="label">${t("Last rebuilt")}</div><div class="value" style="font-size:13px" title="${esc(kg.overview.last_rebuilt_at ? fmtDateTime(kg.overview.last_rebuilt_at) : t("Never"))}">${esc(kg.overview.last_rebuilt_at ? fmtDate(String(kg.overview.last_rebuilt_at).slice(0, 10)) : t("Never"))}</div></div></div></div>
+    <section class="card section-card"><div class="card-body kg-toolbar"><input id="kg-search" class="kg-search" value="${esc(kg.searchQuery || "")}" placeholder="${t("Search nodes by label…")}" maxlength="200"><button class="btn btn-secondary btn-small" data-action="kg-search">${t("Search")}</button><select onchange="kgSetType(this.value)">${typeOptions}</select><select onchange="kgSetRelation(this.value)">${relationOptions}</select><label class="subtle">${t("Depth")} <input type="range" min="1" max="3" value="${kg.depth}" onchange="kgSetDepth(this.value)"></label></div>${nodeChips ? `<div class="card-body" style="padding-top:0"><div class="subtle" style="margin-bottom:6px">${t("Project nodes")} (${kg.nodes.length}) — ${t("click any node to inspect its neighborhood")}:</div><div class="row-meta" style="max-height:110px;overflow-y:auto">${nodeChips}</div></div>` : ""}</section>
+    <div class="grid" style="margin-bottom:16px"><section class="card section-card"><h2>${t("Graph")}</h2><div class="kg-canvas">${kgSvg(kg)}</div><p class="hint">${t("Click a node to inspect it. Dashed orange edges are candidate (unverified); solid edges are verified.")}</p></section></div>
+    <div class="grid two-col" style="margin-bottom:16px"><section class="card section-card"><h2>${t("Selected entity")}</h2>${kgDetailPanel(kg)}</section><section class="card section-card"><h2>${t("Ask the graph")}</h2><div class="kg-ask"><textarea id="kg-question" rows="2" maxlength="500" placeholder="${t("e.g. What depends on the login task?")}"></textarea><button class="btn btn-primary btn-small" data-action="kg-ask"${kg.busy ? " disabled" : ""}>${t("Ask")}</button></div><div class="pf-panel" style="margin-top:12px"><div class="pf-chat-scroll" style="height:auto;min-height:0;max-height:360px">${kgAnswerPanel(kg)}</div></div></section></div>
+    ${isPM() ? `<section class="card section-card"><h2>${t("Candidate edges")}</h2>${kgCandidatePanel(kg)}</section>` : ""}`;
 }
 
 async function kgSetType(value) {
@@ -1265,7 +1313,7 @@ async function kgSetType(value) {
   kg.nodes = page.items || [];
   if (!kg.nodes.length) {
     kg.focusId = null; kg.detail = null; kg.subgraph = null;
-    state.notice = { type: "warning", text: "No node of that type in this project." };
+    state.notice = { type: "warning", text: t("No node of that type in this project.") };
     render();
     return;
   }
@@ -1293,7 +1341,7 @@ function portfolioView() {
 function projectView() {
   const p = state.project;
   const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"], ["updates", "Updates"]];
-  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"], ["knowledge", "Knowledge Graph"]);
+  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"], ["knowledge", t("Knowledge Graph")]);
   const later = [];
   return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "updates" ? '<div id="updates-tab-root"></div>' : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : state.tab === "knowledge" ? kgView() : overviewView()}`;
 }
@@ -1402,6 +1450,10 @@ function render() {
     const root = document.getElementById("decisions-tab-root");
     if (root && typeof renderDecisionsModule === "function") renderDecisionsModule(root, projectId);
   }
+  // The tab strip is rebuilt on every render, which resets its scroll position; a wide
+  // project (11 tabs) would otherwise hide the active tab off-screen.
+  const activeTab = app.querySelector(".tabs .active");
+  if (activeTab) activeTab.scrollIntoView({ inline: "nearest", block: "nearest" });
 }
 
 function showModalError(msg) {

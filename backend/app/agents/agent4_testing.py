@@ -82,7 +82,8 @@ class InMemoryPlanStore:
 
     def __init__(self, snapshot: dict, *, brief: dict | None = None, team: list[dict] | None = None,
                  requirement_ids=(1,), approved_risks: list[dict] | None = None, approved_snapshot: dict | None = None,
-                 notes: list[dict] | None = None):
+                 notes: list[dict] | None = None, relationships: dict | None = None,
+                 graph_context: dict | None = None):
         self._snap = copy.deepcopy(snapshot)
         self._brief = brief or {"project": {"name": "Demo", "goal": "g", "status": "planning"},
                                 "brief_untrusted": [], "injection_flags": []}
@@ -92,6 +93,11 @@ class InMemoryPlanStore:
         self._approved_risks = approved_risks or []
         self._approved_snapshot = approved_snapshot
         self._notes = list(notes or [])
+        self._relationships = dict(relationships or {})
+        self._graph_context = graph_context or {
+            "entities": [], "relationships": [], "evidence": [], "citations": [],
+            "reasoning_path": [], "confidence": "low", "truncated": False, "terms": [], "error": None,
+        }
         self.agent_risks: list[RiskDraft] = []
         self.rule_risks: list[Any] = []
         self.reviews: list[tuple[PlanReviewDraft, str]] = []
@@ -135,6 +141,21 @@ class InMemoryPlanStore:
         hits = [n for n in self._notes
                 if any(t in f"{n.get('title', '')} {n.get('snippet', '')}".lower() for t in terms)]
         return hits[:max(1, min(limit, 20))]
+
+    def graph_relationships(self, project_id, entity_table, entity_id):
+        if project_id != self._snap["project"]["id"]:
+            return {"error": f"no knowledge node for {entity_table}.{entity_id}"}
+        key = (entity_table, int(entity_id))
+        if key not in self._relationships:
+            return {"error": f"no knowledge node for {entity_table}.{entity_id}"}
+        return copy.deepcopy(self._relationships[key])
+
+    def graph_context(self, project_id, question):
+        if project_id != self._snap["project"]["id"]:
+            return {**copy.deepcopy(self._graph_context), "entities": [], "relationships": [],
+                    "citations": [], "reasoning_path": [], "confidence": "low",
+                    "error": "project not found"}
+        return copy.deepcopy(self._graph_context)
 
     def _validate(self, risks):
         tasks = {t["id"] for t in self._snap["tasks"]}

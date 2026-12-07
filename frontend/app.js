@@ -13,7 +13,7 @@ const projectState = () => ({
   schedule: null, scheduleJob: null, changes: [], events: [],
   planVersions: [], planVersionSel: null, planVersionDetail: null, planGate: null,
   planReviewJob: null, planHealth: null, planRulesOnly: false,
-  orchestrator: null, orchestratorError: null,
+  orchestrator: null, orchestratorError: null, kg: null,
 });
 const state = { ...projectState(), me: null, projects: [], page: "portfolio", navOpen: false, pf: null, theme: localStorage.getItem("nx-theme") || "light", lang: localStorage.getItem("nx-lang") || "en", notifications: [], unreadNotificationsCount: 0, notificationsOpen: false };
 let projectContext = null;
@@ -1072,6 +1072,193 @@ function pfScrollChat() {
   if (el) el.scrollTop = el.scrollHeight;
 }
 
+/* ---------- Knowledge graph explorer (Phase 6) ---------- */
+function kgState() {
+  if (!state.kg) {
+    state.kg = {
+      overview: null, nodes: [], candidates: [], focusId: null, detail: null,
+      subgraph: null, depth: 2, typeFilter: "", relationFilter: "", answer: null, busy: false,
+    };
+  }
+  return state.kg;
+}
+
+async function reloadKnowledgeGraph(context = projectContext) {
+  if (!isCurrentProject(context)) return;
+  const base = `/projects/${context.id}/knowledge-graph`;
+  const [overview, page] = await Promise.all([api(`${base}/overview`), api(`${base}/nodes?limit=100`)]);
+  const candidates = isPM() ? await api(`${base}/candidates`) : [];
+  if (!isCurrentProject(context)) return;
+  const kg = kgState();
+  kg.overview = overview;
+  kg.nodes = page.items || [];
+  kg.candidates = candidates;
+  if (!kg.nodes.some(node => node.id === kg.focusId)) kg.focusId = kg.nodes.length ? kg.nodes[0].id : null;
+  kg.detail = null;
+  kg.subgraph = null;
+  if (kg.focusId != null) await kgLoadFocus(context, kg.focusId);
+}
+
+async function kgLoadFocus(context, nodeId) {
+  const base = `/projects/${context.id}/knowledge-graph`;
+  const kg = kgState();
+  const [detail, subgraph] = await Promise.all([
+    api(`${base}/nodes/${nodeId}`),
+    api(`${base}/nodes/${nodeId}/subgraph?depth=${kg.depth}`),
+  ]);
+  if (!isCurrentProject(context)) return;
+  kg.focusId = nodeId;
+  kg.detail = detail;
+  kg.subgraph = subgraph;
+}
+
+function kgNodeLabel(kg, id) {
+  const nodes = [...(kg.subgraph?.nodes || []), ...(kg.detail?.neighbors || []), ...kg.nodes];
+  return (nodes.find(node => node.id === id) || {}).label || `#${id}`;
+}
+
+function kgLayout(nodes, edges) {
+  const W = 820, H = 460, cx = W / 2, cy = H / 2;
+  const positions = nodes.map((node, index) => {
+    const angle = (2 * Math.PI * index) / Math.max(1, nodes.length);
+    const ring = Math.min(W, H) * 0.33;
+    return { id: node.id, node, x: cx + Math.cos(angle) * ring, y: cy + Math.sin(angle) * ring,
+             vx: 0, vy: 0 };
+  });
+  const byId = new Map(positions.map(pos => [pos.id, pos]));
+  const links = edges.map(edge => ({ edge, a: byId.get(edge.source_node_id), b: byId.get(edge.target_node_id) }))
+                     .filter(link => link.a && link.b);
+  for (let step = 0; step < 140; step++) {
+    const alpha = 1 - step / 140;
+    for (let i = 0; i < positions.length; i++) {
+      for (let j = i + 1; j < positions.length; j++) {
+        const a = positions[i], b = positions[j];
+        let dx = a.x - b.x, dy = a.y - b.y;
+        const d2 = dx * dx + dy * dy || 1;
+        const d = Math.sqrt(d2);
+        const repulsion = 1400 / d2;
+        const fx = (dx / d) * repulsion, fy = (dy / d) * repulsion;
+        a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
+      }
+    }
+    for (const link of links) {
+      let dx = link.b.x - link.a.x, dy = link.b.y - link.a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const spring = (d - 110) * 0.012;
+      const fx = (dx / d) * spring, fy = (dy / d) * spring;
+      link.a.vx += fx; link.a.vy += fy; link.b.vx -= fx; link.b.vy -= fy;
+    }
+    for (const pos of positions) {
+      pos.vx += (cx - pos.x) * 0.002;
+      pos.vy += (cy - pos.y) * 0.002;
+      pos.x = Math.max(34, Math.min(W - 34, pos.x + Math.max(-16, Math.min(16, pos.vx * alpha))));
+      pos.y = Math.max(34, Math.min(H - 34, pos.y + Math.max(-16, Math.min(16, pos.vy * alpha))));
+      pos.vx *= 0.86;
+      pos.vy *= 0.86;
+    }
+  }
+  return { positions, byId, links };
+}
+
+function kgSvg(kg) {
+  const allNodes = kg.subgraph?.nodes || [];
+  if (!allNodes.length) {
+    return '<div class="empty"><div class="empty-icon">◎</div><h3>No graph yet</h3><p>Run a rebuild to derive edges from this project\'s requirements, tasks, risks and events.</p></div>';
+  }
+  const relation = kg.relationFilter || "";
+  const edges = (kg.subgraph?.edges || []).filter(edge => !relation || edge.relation_type === relation);
+  const { positions, byId, links } = kgLayout(allNodes, edges);
+  const degree = new Map();
+  for (const edge of edges) {
+    degree.set(edge.source_node_id, (degree.get(edge.source_node_id) || 0) + 1);
+    degree.set(edge.target_node_id, (degree.get(edge.target_node_id) || 0) + 1);
+  }
+  const lines = links.map(({ edge, a, b }) => {
+    const cls = edge.verification_status === "candidate" ? "kg-edge candidate"
+      : edge.verification_status === "rejected" ? "kg-edge rejected" : "kg-edge";
+    return `<line class="${cls}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" marker-end="url(#kg-arrow)"><title>${esc(edge.relation_type)} · ${esc(edge.verification_status)}</title></line>`;
+  }).join("");
+  const circles = positions.map(pos => {
+    const node = pos.node;
+    const radius = 7 + Math.min(9, (degree.get(node.id) || 0) * 1.6);
+    const selected = node.id === kg.focusId ? " selected" : "";
+    return `<g class="kg-node-group" data-action="kg-focus" data-id="${node.id}" tabindex="0" role="button"><circle class="kg-node type-${esc(node.node_type)}${selected}" cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="${radius}"><title>${esc(node.label)}</title></circle><text class="kg-node-label" x="${pos.x.toFixed(1)}" y="${(pos.y + radius + 13).toFixed(1)}">${esc((node.label || "").slice(0, 26))}</text></g>`;
+  }).join("");
+  return `<svg class="kg-svg" viewBox="0 0 820 460" role="img" aria-label="Project knowledge graph"><defs><marker id="kg-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 z" class="kg-arrow-head"/></marker></defs>${lines}${circles}</svg>`;
+}
+
+function kgDetailPanel(kg) {
+  const detail = kg.detail;
+  if (!detail) return '<p class="hint">Select a node to inspect its relationships and evidence.</p>';
+  const node = detail.node;
+  const meta = Object.entries(node.metadata || {}).filter(([, value]) => value !== null && value !== "");
+  const edgeRow = (edge, direction) => {
+    const other = direction === "out" ? kgNodeLabel(kg, edge.target_node_id) : kgNodeLabel(kg, edge.source_node_id);
+    const arrow = direction === "out" ? "→" : "←";
+    return `<div class="kg-edge-row"><span class="badge ${edge.verification_status === "verified" ? "green" : edge.verification_status === "candidate" ? "orange" : "red"}">${esc(edge.verification_status)}</span><b>${esc(edge.relation_type)}</b><span>${arrow} ${esc(other)}</span><div class="kg-edge-meta">${esc(edge.reason || "")}${edge.evidence_text ? " · " + esc(edge.evidence_text.slice(0, 160)) : ""} · confidence ${esc(edge.confidence)}</div></div>`;
+  };
+  const neighbours = detail.neighbors.map(item => `<button class="btn btn-secondary btn-small" data-action="kg-focus" data-id="${item.id}">${esc(item.label)}</button>`).join(" ");
+  return `<div class="kg-detail-head"><span class="badge blue">${esc(node.node_type)}</span><b>${esc(node.label)}</b></div>
+    <div class="keyvals">${kv("Entity", node.entity_table ? `${node.entity_table}:${node.entity_id}` : "concept")}${kv("Canonical key", node.canonical_key)}</div>
+    ${meta.length ? `<div class="row-meta">${meta.map(([key, value]) => `<span class="badge">${esc(key)}: ${esc(value)}</span>`).join("")}</div>` : ""}
+    <h3 style="margin-top:14px">Outgoing (${detail.edges_out.length})</h3>
+    ${detail.edges_out.map(edge => edgeRow(edge, "out")).join("") || '<p class="hint">None.</p>'}
+    <h3 style="margin-top:14px">Incoming (${detail.edges_in.length})</h3>
+    ${detail.edges_in.map(edge => edgeRow(edge, "in")).join("") || '<p class="hint">None.</p>'}
+    ${neighbours ? `<h3 style="margin-top:14px">Neighbours</h3><div class="row-meta">${neighbours}</div>` : ""}`;
+}
+
+function kgAnswerPanel(kg) {
+  if (kg.busy) return '<div class="pf-bubble pf-typing"><span></span><span></span><span></span></div>';
+  const answer = kg.answer;
+  if (!answer) return '<p class="hint">Ask a question about connected tasks, risks, events or decisions. Answers are retrieved from PostgreSQL; no model invents a relationship.</p>';
+  if (answer.error) return `<div class="callout warning">${esc(answer.error)}</div>`;
+  const conf = { high: ["ok", "High confidence — every edge is verified"], medium: ["warn", "Medium — includes unverified candidate edges"], low: ["bad", "Low — no verified relationship found"] }[answer.confidence] || ["", answer.confidence];
+  return `<div class="pf-msg assistant" style="max-width:100%"><div class="pf-bubble" style="max-width:100%"><div class="row-meta" style="margin-top:0"><span class="pf-pill ${conf[0]}"><i></i>${esc(conf[1])}</span>${answer.truncated ? '<span class="badge orange">truncated</span>' : ""}</div>
+    ${answer.reasoning_path.length ? `<ul>${answer.reasoning_path.map(line => `<li>${esc(line)}</li>`).join("")}</ul>` : '<p class="hint">No relationship matched the question.</p>'}
+    ${answer.citations.length ? `<div class="row-meta">${answer.citations.slice(0, 10).map(citation => `<span class="badge">${esc(citation.citation)}</span>`).join("")}</div>` : ""}</div></div>`;
+}
+
+function kgCandidatePanel(kg) {
+  if (!kg.candidates.length) return '<p class="hint">No unverified LLM edges are waiting for review.</p>';
+  return `<div class="decision-list">${kg.candidates.map(edge => `<div class="item-card"><div class="row-meta" style="margin-top:0"><span class="badge orange">candidate</span><b>${esc(edge.relation_type)}</b><span class="subtle">confidence ${esc(edge.confidence)}</span></div><p class="subtle">${esc(edge.source_label || "#" + edge.source_node_id)} → ${esc(edge.target_label || "#" + edge.target_node_id)}</p><p class="subtle">${esc(edge.evidence_text || edge.reason || "")}</p><div class="decision-options"><button class="btn btn-primary btn-small" data-action="kg-review" data-id="${edge.id}" data-decision="verified">Approve</button><button class="btn btn-danger btn-small" data-action="kg-review" data-id="${edge.id}" data-decision="rejected">Reject</button></div></div>`).join("")}</div>`;
+}
+
+function kgView() {
+  const kg = kgState();
+  if (!kg.overview) return '<div class="empty"><div class="empty-icon">…</div><h3>Loading the knowledge graph…</h3></div>';
+  const types = Object.keys(kg.overview.nodes_by_type || {});
+  const relations = Object.keys(kg.overview.edges_by_type || {});
+  const typeOptions = `<option value="">All node types</option>${types.map(type => `<option value="${esc(type)}"${kg.typeFilter === type ? " selected" : ""}>${esc(type)}</option>`).join("")}`;
+  const relationOptions = `<option value="">All relationships</option>${relations.map(rel => `<option value="${esc(rel)}"${kg.relationFilter === rel ? " selected" : ""}>${esc(rel)}</option>`).join("")}`;
+  return `<div class="page-head"><div><div class="eyebrow">M9 · GraphRAG</div><h1>Knowledge Graph</h1><p>Deterministic edges from real foreign keys, plus candidate concepts extracted from notes. PM review decides what becomes verified.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary btn-small" data-action="kg-refresh">↻ Refresh</button>${isPM() ? '<button class="btn btn-primary btn-small" data-action="kg-rebuild">Rebuild graph</button>' : ""}</div></div>
+    <div class="grid stats kg-stats">${["total_nodes", "total_edges"].map(key => `<div class="stat"><div class="stat-icon">${key === "total_nodes" ? "◎" : "⇄"}</div><div><div class="label">${key === "total_nodes" ? "Nodes" : "Edges"}</div><div class="value">${esc(kg.overview[key])}</div></div></div>`).join("")}<div class="stat"><div class="stat-icon green">✓</div><div><div class="label">Last rebuilt</div><div class="value" style="font-size:13px">${esc(kg.overview.last_rebuilt_at ? fmtDateTime(kg.overview.last_rebuilt_at) : "Never")}</div></div></div></div>
+    <section class="card section-card"><div class="card-body kg-toolbar"><input id="kg-search" class="kg-search" placeholder="Search nodes by label…" maxlength="200"><button class="btn btn-secondary btn-small" data-action="kg-search">Search</button><select onchange="kgSetType(this.value)">${typeOptions}</select><select onchange="kgSetRelation(this.value)">${relationOptions}</select><label class="subtle">Depth <input type="range" min="1" max="3" value="${kg.depth}" onchange="kgSetDepth(this.value)"></label></div></section>
+    <div class="grid kg-grid"><section class="card section-card"><h2>Graph</h2><div class="kg-canvas">${kgSvg(kg)}</div><p class="hint">Click a node to inspect it. Dashed orange edges are candidate (unverified); solid edges are verified.</p></section><section class="card section-card"><h2>Selected entity</h2>${kgDetailPanel(kg)}</section></div>
+    <div class="grid kg-grid"><section class="card section-card"><h2>Ask the graph</h2><div class="kg-ask"><textarea id="kg-question" rows="2" maxlength="500" placeholder="e.g. What depends on the login task?"></textarea><button class="btn btn-primary btn-small" data-action="kg-ask"${kg.busy ? " disabled" : ""}>Ask</button></div><div class="pf-panel" style="margin-top:12px"><div class="pf-chat-scroll" style="height:auto;min-height:0;max-height:320px">${kgAnswerPanel(kg)}</div></div></section>${isPM() ? `<section class="card section-card"><h2>Candidate edges</h2>${kgCandidatePanel(kg)}</section>` : ""}</div>`;
+}
+
+async function kgSetType(value) {
+  const context = projectContext, kg = kgState();
+  if (!isCurrentProject(context)) return;
+  const match = kg.nodes.find(node => !value || node.node_type === value);
+  kg.typeFilter = value;
+  if (!match) { state.notice = { type: "warning", text: "No node of that type in the first 100 nodes." }; render(); return; }
+  await kgLoadFocus(context, match.id);
+  render();
+}
+function kgSetRelation(value) { kgState().relationFilter = value; render(); }
+async function kgSetDepth(value) {
+  const context = projectContext, kg = kgState();
+  const depth = Math.max(1, Math.min(3, Number(value) || 2));
+  kg.depth = depth;
+  if (kg.focusId != null) await kgLoadFocus(context, kg.focusId);
+  render();
+}
+window.kgSetType = kgSetType;
+window.kgSetRelation = kgSetRelation;
+window.kgSetDepth = kgSetDepth;
+
 function portfolioView() {
   const pf = pfState();
   const body = pf.tab === "resources" ? pfResources() : pf.tab === "risks" ? pfRisks() : pf.tab === "decisions" ? pfDecisions() : pf.tab === "assistant" ? pfAssistant() : pfProjects();
@@ -1081,9 +1268,9 @@ function portfolioView() {
 function projectView() {
   const p = state.project;
   const tabs = [["overview", "Overview"], ["sources", "Sources (" + (p.sources || []).length + ")"], ["team", "Team (" + state.team.length + ")"], ["updates", "Updates"]];
-  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"]);
+  if (isPM()) tabs.push(["scope", "Scope review"], ["plan", "Work plan"], ["schedule", "Schedule"], ["planreview", "Plan review"], ["changes", "Changes"], ["decisions", "Decisions"], ["knowledge", "Knowledge Graph"]);
   const later = [];
-  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "updates" ? '<div id="updates-tab-root"></div>' : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : overviewView()}`;
+  return `<div class="workspace-head"><div class="workspace-title"><div class="project-monogram">${esc((p.name || "P")[0].toUpperCase())}</div><div><h1>${esc(p.name)}</h1><p>${esc(p.goal || "No goal added")}</p></div></div><div style="display:flex;gap:8px;align-items:center">${statusBadge(p.status)}${isPM() ? `<button class="btn btn-secondary btn-small" data-action="export-pdf">⬇ ${t("Export PDF")}</button><button class="btn btn-secondary btn-small" data-action="modal" data-modal="edit-project">${t("Edit project")}</button>` : ""}</div></div><div class="tabs">${tabs.map(t => `<button class="${state.tab === t[0] ? "active" : ""}" data-action="tab" data-tab="${t[0]}">${esc(t[1])}</button>`).join("")}${later.map(l => `<button disabled style="opacity:.45;cursor:not-allowed" title="${esc(t("Planned for the next phase"))}">${esc(t(l))}</button>`).join("")}</div>${state.tab === "sources" ? sourcesView() : state.tab === "team" ? teamView() : state.tab === "updates" ? '<div id="updates-tab-root"></div>' : state.tab === "scope" ? scopeView() : state.tab === "plan" ? planView() : state.tab === "schedule" ? scheduleView() : state.tab === "planreview" ? planReviewView() : state.tab === "changes" ? changeView() : state.tab === "decisions" ? '<div id="decisions-tab-root"></div>' : state.tab === "knowledge" ? kgView() : overviewView()}`;
 }
 
 function overviewView() {
@@ -1382,6 +1569,59 @@ const actions = {
   "open-project": t => openProject(Number(t.dataset.id)),
   "open-project-tab": t => openProject(Number(t.dataset.id), t.dataset.tab || "overview"),
   "tab": el => loadProjectTab(el.dataset.tab, projectContext, el.dataset.version ? Number(el.dataset.version) : null),
+  "kg-refresh": async () => { await reloadKnowledgeGraph(projectContext); render(); },
+  "kg-focus": async el => { await kgLoadFocus(projectContext, Number(el.dataset.id)); render(); },
+  "kg-search": async () => {
+    const context = projectContext, kg = kgState();
+    const input = document.getElementById("kg-search");
+    const query = (input && input.value || "").trim();
+    if (!isCurrentProject(context) || !query) return;
+    const page = await api(`/projects/${context.id}/knowledge-graph/nodes?limit=100&q=${encodeURIComponent(query)}`);
+    kg.nodes = page.items || [];
+    kg.detail = null;
+    kg.subgraph = null;
+    if (kg.nodes.length) await kgLoadFocus(context, kg.nodes[0].id);
+    else { kg.focusId = null; state.notice = { type: "warning", text: "No graph node matched that search." }; }
+    render();
+  },
+  "kg-rebuild": async el => {
+    const context = projectContext;
+    el.disabled = true;
+    await post(`/projects/${context.id}/knowledge-graph/rebuild`, {});
+    if (!isCurrentProject(context)) return;
+    state.notice = { type: "ok", text: "Rebuild queued. The graph refreshes when the worker finishes." };
+    render();
+    setTimeout(async () => {
+      if (!isCurrentProject(context) || state.tab !== "knowledge") return;
+      try { await reloadKnowledgeGraph(context); render(); } catch (_) { /* keep the last view */ }
+    }, 5000);
+  },
+  "kg-ask": async () => {
+    const context = projectContext, kg = kgState();
+    const input = document.getElementById("kg-question");
+    const question = (input && input.value || "").trim();
+    if (!isCurrentProject(context) || !question || kg.busy) return;
+    kg.busy = true;
+    render();
+    try {
+      kg.answer = await post(`/projects/${context.id}/knowledge-graph/query`, { question });
+    } catch (e) {
+      if (e.message === "unauthorized") throw e;
+      kg.answer = { error: e.message };
+    }
+    kg.busy = false;
+    if (isCurrentProject(context)) render();
+  },
+  "kg-review": async el => {
+    const context = projectContext, kg = kgState();
+    const decision = el.dataset.decision;
+    await post(`/projects/${context.id}/knowledge-graph/edges/${el.dataset.id}/verify`, { decision });
+    if (!isCurrentProject(context)) return;
+    kg.candidates = await api(`/projects/${context.id}/knowledge-graph/candidates`);
+    if (kg.focusId != null) await kgLoadFocus(context, kg.focusId);
+    state.notice = { type: "ok", text: `Candidate edge ${decision}.` };
+    render();
+  },
   "modal": t => { state.modal = { type: t.dataset.modal }; render(); },
   "close-modal": closeModal,
   "backdrop-close": (t, ev) => { if (ev.target === t) closeModal(); },
@@ -1654,6 +1894,7 @@ const projectTabs = {
   },
   changes: { load: reloadChanges },
   decisions: { id: "decisions", label: "Decisions", load: () => {} },
+  knowledge: { id: "knowledge", label: "Knowledge Graph", load: reloadKnowledgeGraph },
 };
 
 async function loadProjectJobs(context) {

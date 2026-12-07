@@ -1,11 +1,14 @@
 """Database-backed PlanStore for Agent 4's tools. Every write is draft-only (see plan_versions)."""
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from sqlalchemy import select
 
 from app.db.models import PlanVersion, Project, Risk, Source, TeamMember
 from app.db.session import SessionLocal
 from app.memory.retrieval import search_project_notes
+from app.services import graphrag, knowledge_graph_query
 from app.schemas.plan import PlanReviewDraft, RiskDraft
 from app.services import plan_versions as pvs
 from app.services.injection_guard import detect_injection, wrap_untrusted
@@ -74,6 +77,19 @@ class DbPlanStore:
     def search_notes(self, project_id: int, query: str, limit: int = 5) -> list[dict]:
         with SessionLocal() as db:
             return search_project_notes(db, project_id, query, limit=limit)
+
+    def graph_relationships(self, project_id: int, entity_table: str, entity_id: int) -> dict:
+        """One-hop graph neighbours for a project entity. Read-only and project-scoped."""
+        with SessionLocal() as db:
+            return knowledge_graph_query.direct_relationships(
+                db, project_id=project_id, entity_table=entity_table, entity_id=entity_id
+            )
+
+    def graph_context(self, project_id: int, question: str) -> dict:
+        """Grounded GraphRAG context for the question. No LLM call, no cross-project rows."""
+        with SessionLocal() as db:
+            result = graphrag.answer_from_graph(db, project_id=project_id, question=question)
+            return asdict(result)
 
     def save_agent_risks(self, project_id: int, plan_version_id: int, risks: list[RiskDraft], run_id: int | None) -> dict:
         with SessionLocal() as db:

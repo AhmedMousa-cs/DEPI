@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user, require_role
 from app.db.models import User
 from app.db.session import get_db
+from app.llm.errors import LLMProviderError
 from app.schemas.portfolio import PortfolioChatInput
 from app.services import portfolio
 
@@ -45,6 +46,9 @@ def post_chat(
 ):
     if not any(m.role == "user" for m in body.messages):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "chat needs at least one user message")
-    result = portfolio.portfolio_chat(db, user, [m.model_dump() for m in body.messages])
+    try:
+        result = portfolio.portfolio_chat(db, user, [m.model_dump() for m in body.messages])
+    except LLMProviderError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
     db.commit()
     return result

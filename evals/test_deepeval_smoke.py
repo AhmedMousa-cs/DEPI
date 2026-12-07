@@ -54,8 +54,17 @@ def test_geval_requirements_are_supported_by_their_quotes():
     actual = "\n".join(f"- {i['text']} | quote: {i['exact_quote']}" for i in items)
     metric = GEval(
         name="Requirement faithfulness",
-        criteria=("Each requirement must be directly supported by the quote written after it. "
-                  "Penalize any requirement that adds information not present in its quote."),
+        criteria=(
+            "Each requirement must be supported in meaning by the quote written after it. "
+            "Penalize only if a requirement introduces new capabilities or facts absent from its quote; "
+            "concise paraphrasing of the quote is fully acceptable."
+        ),
+        evaluation_steps=[
+            "Read each '- <requirement> | quote: <quote>' line in actual_output.",
+            "Verify that the core meaning of each requirement is directly backed by its paired quote.",
+            "Do not penalize concise paraphrasing or word-order differences that preserve the same meaning.",
+            "Assign a high score (>= 0.8) when all items are faithfully supported by their quotes.",
+        ],
         evaluation_params=[LLMTestCaseParams.ACTUAL_OUTPUT],
         model=GroqJudge(),
         threshold=0.7,

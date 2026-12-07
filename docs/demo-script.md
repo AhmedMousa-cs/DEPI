@@ -10,17 +10,15 @@ Every label below matches the UI exactly.
 ## Before the audience (10 minutes)
 
 ```bash
-# 1. Services (build once; afterwards `docker compose up -d` is enough)
+# 1. Services (db, api, worker, frontend — build once; afterwards `docker compose up -d` is enough)
 docker compose up -d --build
 docker compose exec api python -m app.seed
-# 2. Frontend (separate terminal)
-cd frontend && python -m http.server 5500
 ```
 
 - [ ] http://localhost:8000/health returns `{"status":"ok"}`
 - [ ] `docker compose exec api alembic current` prints one revision marked `(head)`
 - [ ] `pwsh scripts/verify-demo.ps1` prints `READY - 23/23 checks passed`
-- [ ] http://localhost:5500 loads the login screen
+- [ ] http://localhost:8080 loads the login screen (served by the `frontend` container)
 - [ ] `pm@nexus.test` / `pm12345` signs in and the **Portfolio** page renders cards
 - [ ] `GROQ_API_KEY` is set in `.env` (the LLM acts need it)
 - [ ] Browser zoom 100%, light theme, English — switch to Arabic at the end

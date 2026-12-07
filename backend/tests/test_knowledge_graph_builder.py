@@ -250,3 +250,40 @@ def test_llm_candidate_edge_with_failed_quote_is_candidate():
         assert edge.confidence <= 0.3, "confidence must be capped for unverified quote"
         node = db.get(KnowledgeNode, edge.source_node_id)
         assert node.node_metadata["quote_verified"] is False
+
+
+
+def test_llm_concept_without_entity_id_links_to_source_as_candidate():
+    pid = _project()
+    _seed_graph(pid)
+    _build(pid)
+    concept = ExtractedConcept(
+        label="SSO Gateway",
+        related_to_entity_table=None,
+        related_to_entity_id=None,
+        relation_type="RELATED_TO",
+        exact_quote="This sentence does NOT appear in the source text",
+        confidence=0.85,
+    )
+    output = GraphExtractionOutput(concepts=[concept])
+    with SessionLocal() as db:
+        source = db.scalar(select(Source).where(Source.project_id == pid))
+        result = save_candidate_edges(
+            db, project_id=pid, source_id=source.id, source_text=source.content_text,
+            output=output,
+        )
+        db.commit()
+        assert result.nodes_created == 1
+        assert result.edges_created == 1
+        edge = db.scalar(
+            select(KnowledgeEdge).where(
+                KnowledgeEdge.project_id == pid,
+                KnowledgeEdge.extraction_method == "llm",
+            )
+        )
+        assert edge is not None
+        assert edge.verification_status == "candidate"
+        assert edge.relation_type == "RELATED_TO"
+        target_node = db.get(KnowledgeNode, edge.target_node_id)
+        assert target_node.entity_table == "sources"
+        assert target_node.entity_id == source.id

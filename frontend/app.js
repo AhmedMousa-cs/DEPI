@@ -99,13 +99,17 @@ const AR = {
   "scope": "نطاق",
   "resource": "موارد",
   "NEXUS Assistant": "مساعد NEXUS",
-  "Answers from the live portfolio snapshot · one LLM turn per message": "إجابات من اللقطة الحية للمحفظة · نداء LLM واحد لكل رسالة",
-  "Ask about your projects, resources or risks…": "اسأل عن مشاريعك أو مواردك أو مخاطرك…",
+  "Advisory only · answers from the live snapshot · you record every decision": "استشارة فقط · إجابات من اللقطة الحية · أنت تسجّل كل قرار",
+  "Describe a problem, or ask for options…": "اوصف مشكلة، أو اطلب مقارنة حلول…",
   "Send": "إرسال",
-  "I read your live portfolio — projects, resources, risks. Ask me anything, or start with:": "أقرأ محفظتك الحية — مشاريع وموارد ومخاطر. اسألني أي حاجة، أو ابدأ بـ:",
+  "I read your live portfolio — projects, people, resources and risks. Describe the problem, or ask me to compare options:": "أقرأ محفظتك الحية — مشاريع وأفراد وموارد ومخاطر. اوصف المشكلة، أو اطلب مني مقارنة حلول:",
   "What needs my attention most today?": "إيه أهم حاجة تحتاج انتباهي النهاردة؟",
-  "Who is overloaded right now?": "مين محمّل فوق طاقته دلوقتي؟",
-  "Which risks should I act on first?": "أنهي مخاطر أتعامل معاها الأول؟",
+  "Who is overloaded right now, and why?": "مين محمّل فوق طاقته دلوقتي وليه؟",
+  "Give me options for the biggest schedule risk": "اعرض عليّ حلول لأكبر خطر في الجدول",
+  "Should I move work between people? Compare the trade-offs": "أنقل شغل بين الناس؟ قارن المقابل",
+  "Trade-off": "المقابل",
+  "Discuss this option": "ناقش الخيار ده",
+  "I could not answer just now: ": "مقدرتش أجاوب دلوقتي: ",
   "The AI assistant is available to the Project Manager.": "المساعد الذكي متاح لمدير المشروع.",
   "Plan review": "مراجعة الخطة",
   "Refresh": "تحديث",
@@ -416,6 +420,98 @@ const AR = {
   "Title": "العنوان",
   "Change approved and applied.": "تم اعتماد التغيير وتطبيقه.",
   "Change request rejected.": "تم رفض طلب التغيير.",
+  "Decision center": "مركز القرارات",
+  "PM decision center": "مركز قرارات مدير المشروع",
+  "Portfolio recommendations": "توصيات المحفظة",
+  "Open recommendations": "توصيات مفتوحة",
+  "High severity": "خطورة عالية",
+  "Medium severity": "خطورة متوسطة",
+  "Low severity": "خطورة منخفضة",
+  "Severity": "الخطورة",
+  "All severities": "كل درجات الخطورة",
+  "All projects": "كل المشاريع",
+  "Clear filters": "مسح الفلاتر",
+  "No recommendations": "لا توجد توصيات",
+  "There are no current supervisor alerts. The portfolio is clear.": "لا توجد تنبيهات حالية من المشرف. المحفظة واضحة.",
+  "No recommendations match these filters": "لا توجد توصيات تطابق هذه الفلاتر",
+  "Change the severity or project filter to see the other recommendations.": "غيّر فلتر الخطورة أو المشروع لرؤية باقي التوصيات.",
+  "Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.": "كل بطاقة تنبيه محسوب. اقرأ الأدلة، أضف ملاحظة، ثم سجّل قرارًا واحدًا. لا يُطبّق أي شيء تلقائيًا.",
+  "Evidence": "الأدلة",
+  "Facts stored with this alert": "حقائق محفوظة مع هذا التنبيه",
+  "Recommended next step": "الخطوة التالية المقترحة",
+  "Raw evidence (JSON)": "الأدلة الخام (JSON)",
+  "PM note": "ملاحظة مدير المشروع",
+  "Stored with the decision": "تُحفظ مع القرار",
+  "Add context, constraints or the reason for your decision…": "أضف سياقًا أو قيودًا أو سبب قرارك…",
+  "Accept the recommendation and record it as the PM decision.": "اقبل التوصية وسجّلها كقرار مدير المشروع.",
+  "Record that this recommendation should not be actioned.": "سجّل أن هذه التوصية لا يجب تنفيذها.",
+  "Accept the direction, but note the changes the team must make.": "اقبل الاتجاه، لكن سجّل التغييرات المطلوبة من الفريق.",
+  "Ask the owner for the missing facts before deciding.": "اطلب من المسؤول الحقائق الناقصة قبل القرار.",
+  "Acknowledge it now and revisit it later.": "اعترف بها الآن وراجعها لاحقًا.",
+  "Optional: propose a task change after approval": "اختياري: اقترح تغيير مهمة بعد الاعتماد",
+  "Task ID": "رقم المهمة",
+  "New title (optional)": "عنوان جديد (اختياري)",
+  "Why should this task change?": "لماذا يجب تغيير هذه المهمة؟",
+  "Only used when you choose": "يُستخدم فقط عند اختيار",
+  "The change still goes through Plan Review.": "التغيير يمر عبر مراجعة الخطة.",
+  "Decision log": "سجل القرارات",
+  "Recent PM dispositions and the outcome each one links to. This is a read-only record.": "أحدث قرارات مدير المشروع والنتيجة المرتبطة بكل منها. هذا سجل للقراءة فقط.",
+  "No decisions recorded yet": "لا توجد قرارات مسجلة بعد",
+  "Dispositions you record above will appear here with their linked change and plan outcome.": "القرارات التي تسجلها بالأعلى تظهر هنا مع التغيير والخطة المرتبطة بها.",
+  "Loading the decision log…": "جارٍ تحميل سجل القرارات…",
+  "Open record ↗": "فتح السجل ↗",
+  "Open project →": "فتح المشروع →",
+  "Open schedule": "فتح الجدول",
+  "Open plan review": "فتح مراجعة الخطة",
+  "Open updates": "فتح التحديثات",
+  "Open team": "فتح الفريق",
+  "Info requested": "طُلب معلومات",
+  "Modified": "معدّل",
+  "Deferred": "مؤجل",
+  "Change published to the plan": "تم نشر التغيير في الخطة",
+  "Change accepted": "تم قبول التغيير",
+  "Change draft awaiting review": "مسودة تغيير تنتظر المراجعة",
+  "Change accepted - plan review pending": "تم قبول التغيير - مراجعة الخطة معلقة",
+  "Change rejected": "تم رفض التغيير",
+  "Recorded - no plan change": "مسجل - بدون تغيير في الخطة",
+  "Deferred for later review": "مؤجل لمراجعة لاحقة",
+  "Waiting for more information": "بانتظار مزيد من المعلومات",
+  "Modification noted for the team": "تم تسجيل التعديل للفريق",
+  "Rejected - no plan change": "مرفوض - بدون تغيير في الخطة",
+  "Data as of": "البيانات حتى",
+  "No structured evidence was stored with this alert.": "لم تُحفظ أدلة منظمة مع هذا التنبيه.",
+  "Project delayed": "مشروع متأخر",
+  "Open high risk": "خطر عالي مفتوح",
+  "Stale blocker": "عائق قديم",
+  "Person overloaded": "شخص محمّل زيادة",
+  "Milestone unready": "مرحلة غير جاهزة",
+  "Projects affected": "مشاريع متأثرة",
+  "Reason": "السبب",
+  "Impact": "الأثر",
+  "Modify": "تعديل",
+  "Request info": "طلب معلومات",
+  "Defer": "تأجيل",
+  "High": "عالية",
+  "Medium": "متوسطة",
+  "Low": "منخفضة",
+  "recent": "حديث",
+  "Risk severity": "خطورة الخطر",
+  "Planned end date": "تاريخ النهاية المخطط",
+  "Days overdue": "أيام التأخر",
+  "Days open": "أيام مفتوحة",
+  "Days left": "الأيام المتبقية",
+  "Due date": "تاريخ الاستحقاق",
+  "Milestone": "المرحلة",
+  "Person": "الشخص",
+  "Weekly capacity": "السعة الأسبوعية",
+  "Cross-project hours": "ساعات عبر المشاريع",
+  "Utilization": "الاستخدام",
+  "Blocked task": "مهمة معطلة",
+  "Blocker": "العائق",
+  "Unready tasks": "مهام غير جاهزة",
+  "Allocated on this project": "المخصص في هذا المشروع",
+  "Leave blank to keep the current title": "اتركه فارغًا للاحتفاظ بالعنوان الحالي",
+  "Defaults to your PM note or the recommendation reason": "يستخدم ملاحظتك أو سبب التوصية افتراضيًا",
 };
 
 /* Regex rules for dynamic strings (numbers, dates) the exact map cannot cover. */
@@ -458,6 +554,18 @@ const AR_PATTERNS = [
   [/^Automatic checks found (\d+) issue\(s\); verdict: blocked\.$/, "الفحوصات التلقائية وجدت $1 مشكلة؛ الحكم: متوقفة"],
   [/^Automatic checks found no issues\.$/, "الفحوصات التلقائية لم تجد أي مشاكل."],
   [/^the project has no target end date, so lateness cannot be measured$/, "المشروع بلا تاريخ نهاية مستهدف، لذلك لا يمكن قياس التأخير"],
+  [/^Showing (\d+) of (\d+)$/, "عرض $1 من $2"],
+  [/^Change #(\d+) ↗$/, "تغيير #$1 ↗"],
+  [/^(\d+)d overdue$/, "$1 يوم متأخر"],
+  [/^(\d+)d open$/, "$1 يوم مفتوح"],
+  [/^(\d+)d left$/, "متبقي $1 يوم"],
+  [/^change (draft|approved|rejected)$/, "التغيير $1"],
+  [/^plan (draft|approved|rejected|superseded)$/, "الخطة $1"],
+  [/^(.+) has an open high risk$/, "$1 لديها خطر عالي مفتوح"],
+  [/^(.+) is past its planned end date$/, "$1 تجاوزت تاريخ نهايتها المخطط"],
+  [/^(.+) is overallocated across projects$/, "$1 محمّل زيادة عبر المشاريع"],
+  [/^(.+) has an open blocker for (\d+) days$/, "$1 لديها عائق مفتوح منذ $2 يوم"],
+  [/^(.+) is near with unready tasks$/, "$1 قريبة مع مهام غير جاهزة"],
 ];
 
 function t(s) { return state.lang === "ar" ? (AR[s] || s) : s; }
@@ -586,7 +694,7 @@ function sidebar() {
 
 function topbar() {
   const crumb = state.page === "project" && state.project ? state.project.name || "Project" : "Portfolio";
-  const items = (state.notifications || []).map(n => `<div class="project-row" data-action="read-notification" data-id="${n.id}" style="cursor:pointer;padding:8px 10px;opacity:${n.is_read ? "0.65" : "1"}"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px"><span>${esc(n.title)}</span>${n.is_read ? "" : '<span class="badge blue">New</span>'}</div><div class="subtle" style="font-size:12px;margin-top:2px">${esc(n.body)}</div></div></div>`).join("");
+  const items = (state.notifications || []).map(n => `<div class="project-row" data-action="read-notification" data-id="${n.id}" data-link-tab="${esc(n.link_tab || "")}" data-project-id="${n.project_id || ""}" style="cursor:pointer;padding:8px 10px;opacity:${n.is_read ? "0.65" : "1"}"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px"><span>${esc(n.title)}</span>${n.is_read ? "" : '<span class="badge blue">New</span>'}</div><div class="subtle" style="font-size:12px;margin-top:2px">${esc(n.body)}</div></div></div>`).join("");
   const dropdown = state.notificationsOpen ? `<div class="card" style="position:absolute;right:0;top:calc(100% + 8px);width:340px;max-height:380px;overflow-y:auto;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.18)"><div class="card-body" style="padding:10px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong style="font-size:13px">Notifications</strong><span class="subtle" style="font-size:12px">${state.unreadNotificationsCount || 0} unread</span></div>${items ? `<div class="project-list">${items}</div>` : '<p class="subtle" style="margin:8px 0">No notifications yet.</p>'}</div></div>` : "";
   return `<header class="topbar"><div style="display:flex;gap:12px;align-items:center"><button class="btn btn-secondary btn-small mobile-menu" data-action="toggle-nav">☰</button><div class="crumb">NEXUS / <b>${esc(crumb)}</b></div></div><div class="top-actions" style="position:relative"><button class="btn btn-secondary btn-small" data-action="toggle-lang" title="Switch language">${state.lang === "ar" ? "EN" : "ع"}</button><button class="btn btn-secondary btn-small" data-action="toggle-theme" title="Toggle dark mode">${state.theme === "dark" ? "☀️" : "🌙"}</button><button class="btn btn-secondary btn-small" data-action="toggle-notifications" title="Notifications">🔔 <span class="badge">${state.unreadNotificationsCount || 0}</span></button>${dropdown}<span class="badge">${esc(state.me.role)}</span><span class="subtle">${esc(state.me.name)}</span><button class="btn btn-secondary btn-small" data-action="logout">${t("Sign out")}</button></div></header>`;
 }
@@ -595,7 +703,7 @@ function noticeHtml(n) { return `<div class="callout ${n.type === "ok" ? "" : "w
 
 /* ---------- M7 PM command center ---------- */
 function pfState() {
-  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, chat: [], busy: false };
+  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, recommendationsGeneratedAt: null, decisionHistory: null, chat: [], busy: false, decisionSeverity: "all", decisionProject: "all" };
   return state.pf;
 }
 
@@ -605,10 +713,18 @@ async function loadPf() {
   try {
     if (pf.tab === "resources" && !pf.resources) pf.resources = await api("/portfolio/resources");
     else if (pf.tab === "risks" && !pf.risks) pf.risks = await api("/portfolio/risks");
-    else if (pf.tab === "decisions" && !pf.recommendations) {
-      const response = await api("/supervisor/recommendations");
-      if (!response || !Array.isArray(response.recommendations)) throw new Error("Supervisor recommendations response was invalid.");
-      pf.recommendations = response.recommendations;
+    else if (pf.tab === "decisions") {
+      if (!pf.recommendations) {
+        const response = await api("/supervisor/recommendations");
+        if (!response || !Array.isArray(response.recommendations)) throw new Error("Supervisor recommendations response was invalid.");
+        pf.recommendations = response.recommendations;
+        pf.recommendationsGeneratedAt = response.generated_at || null;
+      }
+      if (!pf.decisionHistory) {
+        const history = await api("/supervisor/decisions?limit=25");
+        if (!history || !Array.isArray(history.decisions)) throw new Error("Supervisor decision history response was invalid.");
+        pf.decisionHistory = history;
+      }
     }
     else if (!pf.overview) pf.overview = await api("/portfolio/overview");
   } catch (e) { if (e.message !== "unauthorized") { state.notice = { type: "error", text: e.message }; } }
@@ -670,21 +786,285 @@ function pfRisks() {
   return `<div class="pf-chips">${pfChip(s.total, t("Open risks"), s.total ? "warn" : "ok")}${s.critical ? pfChip(s.critical, t("Critical"), "bad") : ""}${pfChip(s.high, t("High severity"), s.high ? "bad" : "ok")}${pfChip(s.medium, t("Medium severity"), "")}</div>${chart}${sections || `<div class="empty"><div class="empty-icon">🎉</div><h3>${t("No risks detected")}</h3><p>${t("Everything is on track — keep it that way.")}</p></div>`}`;
 }
 
-function pfAssistant() {
-  if (!isPM()) return `<div class="callout warning">The AI assistant is available to the Project Manager.</div>`;
-  const pf = pfState();
-  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble">${esc(m.content)}</div>${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
-  const hello = pf.chat.length ? "" : `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div style="max-width:78%;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="pf-bubble">I read your live portfolio — projects, resources, risks. Ask me anything, or start with:</div><div class="pf-suggest">${[["What needs my attention most today?"], ["Who is overloaded right now?"], ["Which risks should I act on first?"]].map(q => `<button class="btn btn-secondary btn-small" data-action="pf-starter" data-text="${esc(q[0])}">${esc(q[0])}</button>`).join("")}</div></div></div>`;
-  const typing = pf.busy ? `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div class="pf-bubble pf-typing"><span></span><span></span><span></span></div></div>` : "";
-  return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>NEXUS Assistant</b><small>Answers from the live portfolio snapshot · one LLM turn per message</small></div></div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="Ask about your projects, resources or risks…" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>Send</button></div></div>`;
+function pfRich(text) {
+  return esc(text)
+    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|\n)[-*] /g, "$1• ");
 }
 
+function pfAssistant() {
+  if (!isPM()) return `<div class="callout warning">${t("The AI assistant is available to the Project Manager.")}</div>`;
+  const pf = pfState();
+  const options = (m, i) => (m.options && m.options.length) ? `<div class="pf-options">${m.options.map((o, j) => `<div class="pf-option"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b></div><p dir="auto">${esc(o.detail)}</p>${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}<button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button></div>`).join("")}</div>` : "";
+  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
+  const starters = [
+    "What needs my attention most today?",
+    "Who is overloaded right now, and why?",
+    "Give me options for the biggest schedule risk",
+    "Should I move work between people? Compare the trade-offs",
+  ];
+  const hello = pf.chat.length ? "" : `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div style="max-width:78%;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="pf-bubble">${t("I read your live portfolio — projects, people, resources and risks. Describe the problem, or ask me to compare options:")}</div><div class="pf-suggest">${starters.map(q => `<button class="btn btn-secondary btn-small" data-action="pf-starter" data-text="${esc(q)}">${esc(t(q))}</button>`).join("")}</div></div></div>`;
+  const typing = pf.busy ? `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div class="pf-bubble pf-typing"><span></span><span></span><span></span></div></div>` : "";
+  return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>${t("NEXUS Assistant")}</b><small>${t("Advisory only · answers from the live snapshot · you record every decision")}</small></div></div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="${t("Describe a problem, or ask for options…")}" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>${t("Send")}</button></div></div>`;
+}
+
+async function pfSend(text) {
+  const pf = pfState();
+  if (!text || pf.busy) return;
+  pf.chat.push({ role: "user", content: text });
+  pf.busy = true; render();
+  try {
+    const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
+    const res = await post("/portfolio/chat", { messages: history });
+    pf.chat.push({ role: "assistant", content: res.reply, options: res.options || [], suggestions: res.suggestions || [] });
+  } catch (e) {
+    if (e.message === "unauthorized") throw e;
+    pf.chat.push({ role: "assistant", content: t("I could not answer just now: ") + e.message, options: [], suggestions: [] });
+  }
+  pf.busy = false; render();
+  const el = document.getElementById("pf-input"); if (el) el.focus();
+  pfScrollChat();
+}
+
+const PF_DECISION_RULES = {
+  project_delayed: {
+    label: "Project delayed",
+    icon: "⏰",
+    evidence: ["end_date", "days_overdue"],
+  },
+  open_high_risk: {
+    label: "Open high risk",
+    icon: "⚠️",
+    evidence: ["risk_title", "risk_severity", "risk_likelihood", "risk_mitigation"],
+  },
+  stale_blocker: {
+    label: "Stale blocker",
+    icon: "⏸",
+    evidence: ["task_title", "blocker_summary", "age_days", "task_id"],
+  },
+  person_overloaded: {
+    label: "Person overloaded",
+    icon: "👥",
+    evidence: ["member_name", "hours_per_week", "capacity_hours_per_week", "total_hours_per_week", "utilization_pct", "projects"],
+  },
+  milestone_unready: {
+    label: "Milestone unready",
+    icon: "◎",
+    evidence: ["milestone_title", "due_date", "days_left", "unready_tasks"],
+  },
+};
+const PF_DECISION_ORDER = { high: 0, medium: 1, low: 2 };
+const PF_EVIDENCE_LABELS = {
+  end_date: "Planned end date",
+  days_overdue: "Days overdue",
+  risk_title: "Risk",
+  risk_severity: "Risk severity",
+  risk_likelihood: "Likelihood",
+  risk_mitigation: "Mitigation",
+  task_title: "Blocked task",
+  blocker_summary: "Blocker",
+  age_days: "Days open",
+  task_id: "Task ID",
+  member_name: "Person",
+  hours_per_week: "Allocated on this project",
+  capacity_hours_per_week: "Weekly capacity",
+  total_hours_per_week: "Cross-project hours",
+  utilization_pct: "Utilization",
+  projects: "Projects",
+  milestone_title: "Milestone",
+  due_date: "Due date",
+  days_left: "Days left",
+  unready_tasks: "Unready tasks",
+};
+const PF_EVIDENCE_SKIP = new Set(["rule", "project_id", "project_name", "severity", "subject",
+  "suggested_action", "message", "evidence", "reason", "impact"]);
+const PF_DISPOSITIONS = [
+  { key: "approve", label: "Approve", tone: "primary", hint: "Accept the recommendation and record it as the PM decision." },
+  { key: "reject", label: "Reject", tone: "danger", hint: "Record that this recommendation should not be actioned." },
+  { key: "modify", label: "Modify", tone: "accent", hint: "Accept the direction, but note the changes the team must make." },
+  { key: "request_info", label: "Request info", tone: "neutral", hint: "Ask the owner for the missing facts before deciding." },
+  { key: "defer", label: "Defer", tone: "quiet", hint: "Acknowledge it now and revisit it later." },
+];
+const PF_DECISION_SOURCES = {
+  project_delayed: { tab: "schedule", label: "Open schedule" },
+  open_high_risk: { tab: "planreview", label: "Open plan review" },
+  stale_blocker: { tab: "updates", label: "Open updates" },
+  person_overloaded: { tab: "team", label: "Open team" },
+  milestone_unready: { tab: "schedule", label: "Open schedule" },
+};
+const PF_OUTCOME_TONE = {
+  published: "ok", change_accepted: "ok", change_in_review: "warn", plan_review_pending: "warn",
+  change_rejected: "bad", plan_archived: "bad", rejected: "bad", deferred: "quiet",
+  info_requested: "neutral", modify_noted: "accent", recorded: "neutral",
+};
+
+function pfDecisionAging(r) {
+  const e = r.evidence || {};
+  if (e.days_overdue != null) return { tone: "bad", label: `${e.days_overdue}d overdue` };
+  if (e.age_days != null) return { tone: "warn", label: `${e.age_days}d open` };
+  if (e.days_left != null) return { tone: "warn", label: `${e.days_left}d left` };
+  return null;
+}
+function pfDecisionSource(r) {
+  return PF_DECISION_SOURCES[r.rule] || { tab: "overview", label: "Open project" };
+}
+function pfDecisionSeverity(r) {
+  const raw = String((r && (r.severity || (r.evidence && r.evidence.severity))) || "medium").toLowerCase();
+  return ["high", "medium", "low"].includes(raw) ? raw : "medium";
+}
+function pfDecisionProject(r) {
+  return r.project_name || (r.evidence && r.evidence.project_name) || `Project #${r.project_id}`;
+}
+function pfDecisionRule(r) {
+  const known = PF_DECISION_RULES[r.rule];
+  if (known) return known;
+  return { label: String(r.rule || "Recommendation").replaceAll("_", " "), icon: "•", evidence: [] };
+}
+function pfDecisionValue(key, value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) {
+    if (!value.length) return "—";
+    return value.map(item => {
+      if (item && typeof item === "object") {
+        const label = item.title || item.name || (item.id ? `#${item.id}` : "");
+        return item.status ? `${label} (${item.status})` : label;
+      }
+      return String(item);
+    }).join(" · ");
+  }
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (key.endsWith("_pct")) return `${value}%`;
+  if (key.endsWith("_hours_per_week")) return `${value} h/week`;
+  if (key === "days_left" || key.endsWith("_days")) return `${value} day${Number(value) === 1 ? "" : "s"}`;
+  return String(value);
+}
+function pfDecisionEvidence(r) {
+  const source = r.evidence && typeof r.evidence === "object" ? r.evidence : r;
+  const preferred = pfDecisionRule(r).evidence || [];
+  const keys = preferred.length ? preferred : Object.keys(source).filter(k => !PF_EVIDENCE_SKIP.has(k));
+  const rows = keys
+    .filter(k => source[k] !== undefined && source[k] !== null && source[k] !== "")
+    .map(k => [k, PF_EVIDENCE_LABELS[k] || k.replaceAll("_", " ")]);
+  if (!rows.length) return `<p class="subtle">No structured evidence was stored with this alert.</p>`;
+  return `<div class="dc-evidence-grid">${rows.map(([key, label]) => `<div class="dc-evidence"><span>${esc(label)}</span><b>${esc(pfDecisionValue(key, source[key]))}</b></div>`).join("")}</div>`;
+}
+function pfDecisionCard(r, index) {
+  const severity = pfDecisionSeverity(r);
+  const rule = pfDecisionRule(r);
+  const project = pfDecisionProject(r);
+  const subject = r.subject || (r.evidence && r.evidence.subject) || rule.label;
+  const next = r.suggested_action || (r.evidence && r.evidence.suggested_action) || "";
+  const raw = r.evidence && typeof r.evidence === "object" ? r.evidence : r;
+  const changeTask = raw.task_id || "";
+  const aging = pfDecisionAging(r);
+  const source = pfDecisionSource(r);
+  return `<section class="dc-card sev-${severity}" data-index="${index}">
+    <div class="dc-card-head">
+      <span class="dc-severity ${severity}"><i></i>${severity}</span>
+      <div class="dc-card-title">
+        <div class="dc-kicker">${rule.icon} ${esc(t(rule.label))} <span>·</span> ${esc(project)}${aging ? ` <span class="dc-age ${aging.tone}">${esc(aging.label)}</span>` : ""}</div>
+        <h3>${esc(subject)}</h3>
+        <p>${esc(r.message || "")}</p>
+      </div>
+      <button class="btn btn-secondary btn-small" data-action="open-project" data-id="${r.project_id}">${t("Open project →")}</button>
+    </div>
+    <div class="dc-insights">
+      <div class="dc-insight"><span>${t("Reason")}</span><p>${esc(r.reason || t("No reason recorded."))}</p></div>
+      <div class="dc-insight"><span>${t("Impact")}</span><p>${esc(r.impact || t("No impact recorded."))}</p></div>
+    </div>
+    <div class="dc-evidence-block">
+      <div class="dc-block-head"><h4>${t("Evidence")}</h4><div class="dc-block-links"><span class="subtle">${t("Facts stored with this alert")}</span><button type="button" class="btn btn-quiet btn-small" data-action="open-project-tab" data-id="${r.project_id}" data-tab="${source.tab}">${esc(t(source.label))} ↗</button></div></div>
+      ${pfDecisionEvidence(r)}
+    </div>
+    ${next ? `<div class="dc-next"><span>${t("Recommended next step")}</span><p>${esc(next)}</p></div>` : ""}
+    <details class="dc-raw"><summary>${t("Raw evidence (JSON)")}</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>
+    <div class="dc-decision">
+      <label class="dc-note-label" for="dc-note-${index}">${t("PM note")} <span class="subtle">${t("Stored with the decision")}</span></label>
+      <textarea id="dc-note-${index}" class="dc-note" data-role="decision-note" rows="2" placeholder="${esc(t("Add context, constraints or the reason for your decision…"))}"></textarea>
+      <div class="dc-actions">${PF_DISPOSITIONS.map(d => `<button type="button" class="dc-action ${d.tone}" data-action="supervisor-decision" data-index="${index}" data-decision="${d.key}"><b>${esc(t(d.label))}</b><small>${esc(t(d.hint))}</small></button>`).join("")}</div>
+      <details class="dc-change">
+        <summary>${t("Optional: propose a task change after approval")}</summary>
+        <div class="dc-change-grid">
+          <label>${t("Task ID")}<input type="number" min="1" inputmode="numeric" data-role="change-task" value="${changeTask ? esc(String(changeTask)) : ""}" placeholder="e.g. 42"></label>
+          <label>${t("New title (optional)")}<input type="text" maxlength="200" data-role="change-title" placeholder="${esc(t("Leave blank to keep the current title"))}"></label>
+          <label class="wide">${t("Why should this task change?")}<input type="text" maxlength="2000" data-role="change-reason" placeholder="${esc(t("Defaults to your PM note or the recommendation reason"))}"></label>
+        </div>
+        <p class="subtle">${t("Only used when you choose")} <b>${t("Approve")}</b>. ${t("The change still goes through Plan Review.")}</p>
+      </details>
+    </div>
+  </section>`;
+}
+function pfDecisionFilters(all) {
+  const pf = pfState();
+  const severity = pf.decisionSeverity || "all";
+  const project = pf.decisionProject || "all";
+  const projects = [];
+  const seen = new Set();
+  all.forEach(r => {
+    const id = String(r.project_id);
+    if (!seen.has(id)) {
+      seen.add(id);
+      projects.push([id, pfDecisionProject(r)]);
+    }
+  });
+  const severityOptions = [["all", t("All severities")], ["high", t("High")], ["medium", t("Medium")], ["low", t("Low")]];
+  return `<div class="dc-filters">
+    <label class="dc-filter"><span>${t("Severity")}</span><select data-action="pf-decision-filter" data-key="severity">${severityOptions.map(([value, label]) => `<option value="${value}"${value === severity ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
+    <label class="dc-filter"><span>${t("Project")}</span><select data-action="pf-decision-filter" data-key="project"><option value="all"${project === "all" ? " selected" : ""}>${t("All projects")}</option>${projects.map(([id, name]) => `<option value="${esc(id)}"${id === project ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
+    ${severity !== "all" || project !== "all" ? `<button type="button" class="btn btn-quiet btn-small" data-action="pf-decision-reset">${t("Clear filters")}</button>` : ""}
+  </div>`;
+}
+function pfDecisionHistory() {
+  const pf = pfState();
+  const rows = pf.decisionHistory?.decisions;
+  const head = `<div class="dc-history-head"><div><h3>${t("Decision log")}</h3><p class="subtle">${t("Recent PM dispositions and the outcome each one links to. This is a read-only record.")}</p></div>${rows ? `<span class="dc-count">${rows.length} ${t("recent")}</span>` : ""}</div>`;
+  if (!rows) return `<section class="dc-history">${head}<p class="subtle">${t("Loading the decision log…")}</p></section>`;
+  if (!rows.length) return `<section class="dc-history">${head}<div class="dc-history-empty"><b>${t("No decisions recorded yet")}</b><p class="subtle">${t("Dispositions you record above will appear here with their linked change and plan outcome.")}</p></div></section>`;
+  return `<section class="dc-history">${head}<div class="dc-history-list">${rows.map(d => {
+    const rule = PF_DECISION_RULES[d.rule] || { label: String(d.rule || "Recommendation").replaceAll("_", " ") };
+    const tone = PF_OUTCOME_TONE[d.outcome_key] || "neutral";
+    const links = [`<button class="btn btn-quiet btn-small" data-action="open-project-tab" data-id="${d.project_id}" data-tab="decisions">${t("Open record ↗")}</button>`];
+    if (d.source_change_id) links.unshift(`<button class="btn btn-quiet btn-small" data-action="open-project-tab" data-id="${d.project_id}" data-tab="changes">Change #${d.source_change_id} ↗</button>`);
+    return `<article class="dc-history-row">
+      <div class="dc-history-main">
+        <div class="dc-history-title"><span class="dc-history-rule">${esc(rule.label)}</span><b>${esc(d.subject || d.rule || "")}</b><span class="dc-history-project">${esc(d.project_name || "")}</span></div>
+        <div class="dc-history-meta"><span>${esc(fmtDateTime(d.decided_at))}</span>${d.decided_by_name ? `<span>·</span><span>${esc(d.decided_by_name)}</span>` : ""}${d.change_status ? `<span>·</span><span>change ${esc(d.change_status)}</span>` : ""}${d.plan_version_status ? `<span>·</span><span>plan ${esc(d.plan_version_status)}</span>` : ""}</div>
+        ${d.note ? `<p class="dc-history-note">“${esc(d.note)}”</p>` : ""}
+      </div>
+      <div class="dc-history-side">
+        <span class="dc-disposition ${esc(d.disposition)}">${esc(d.disposition_label || d.disposition)}</span>
+        <span class="dc-outcome ${tone}">${esc(d.outcome_label || d.outcome_key || "")}</span>
+        <div class="dc-history-links">${links.join("")}</div>
+      </div>
+    </article>`;
+  }).join("")}</div></section>`;
+}
 function pfDecisions() {
   const pf = pfState();
   if (!isPM()) return `<div class="callout warning">The decision center is available to the Project Manager.</div>`;
   if (!pf.recommendations) return pfLoading("Loading recommendations…");
-  if (!pf.recommendations.length) return `<div class="empty"><h3>No recommendations</h3><p>There are no current supervisor alerts.</p></div>`;
-  return `<div class="project-list">${pf.recommendations.map((r, i) => `<section class="pf-card" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px"><div><b>${esc(r.rule.replaceAll("_", " "))}</b><div class="project-sub">${esc(r.message)}</div></div><button class="btn btn-secondary btn-small" data-action="open-project" data-id="${r.project_id}">Open project</button></div><p><b>Reason:</b> ${esc(r.reason)}</p><p><b>Impact:</b> ${esc(r.impact)}</p><details><summary>Evidence</summary><pre style="white-space:pre-wrap">${esc(JSON.stringify(r.evidence, null, 2))}</pre></details><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${["approve", "reject", "modify", "request_info", "defer"].map(d => `<button class="btn btn-secondary btn-small" data-action="supervisor-decision" data-index="${i}" data-decision="${d}">${d.replaceAll("_", " ")}</button>`).join("")}</div></section>`).join("")}</div>`;
+  const all = pf.recommendations;
+  const asOf = pf.recommendationsGeneratedAt ? `<span class="dc-freshness" title="Recommendations are recomputed from live data every time you load this tab.">${t("Data as of")} ${esc(fmtDateTime(pf.recommendationsGeneratedAt))}</span>` : "";
+  if (!all.length) return `<div class="dc-head"><div><div class="eyebrow">${t("PM decision center")}</div><h2>${t("Portfolio recommendations")}</h2><p class="subtle">${t("Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.")}</p></div><div class="dc-head-side">${asOf}<span class="dc-count">0 open</span></div></div><div class="empty"><div class="empty-icon">✓</div><h3>${t("No recommendations")}</h3><p>${t("There are no current supervisor alerts. The portfolio is clear.")}</p></div>${pfDecisionHistory()}`;
+  const severity = pf.decisionSeverity || "all";
+  const project = pf.decisionProject || "all";
+  const filtered = all.filter(r => (severity === "all" || pfDecisionSeverity(r) === severity)
+    && (project === "all" || String(r.project_id) === project));
+  const sorted = [...filtered].sort((a, b) => {
+    const bySeverity = (PF_DECISION_ORDER[pfDecisionSeverity(a)] ?? 9) - (PF_DECISION_ORDER[pfDecisionSeverity(b)] ?? 9);
+    if (bySeverity) return bySeverity;
+    const byProject = pfDecisionProject(a).localeCompare(pfDecisionProject(b));
+    return byProject || String(a.rule).localeCompare(String(b.rule));
+  });
+  const counts = all.reduce((acc, r) => {
+    const level = pfDecisionSeverity(r);
+    acc[level] = (acc[level] || 0) + 1;
+    return acc;
+  }, {});
+  const projectCount = new Set(all.map(r => r.project_id)).size;
+  const summary = `<div class="pf-chips">${pfChip(all.length, t("Open recommendations"), "")}${pfChip(counts.high || 0, t("High severity"), counts.high ? "bad" : "ok")}${pfChip(counts.medium || 0, t("Medium severity"), counts.medium ? "warn" : "")}${pfChip(counts.low || 0, t("Low severity"), counts.low ? "ok" : "")}${pfChip(projectCount, t("Projects affected"), "")}</div>`;
+  const empty = `<div class="empty"><div class="empty-icon">⌕</div><h3>${t("No recommendations match these filters")}</h3><p>${t("Change the severity or project filter to see the other recommendations.")}</p></div>`;
+  return `<div class="dc-head"><div><div class="eyebrow">${t("PM decision center")}</div><h2>${t("Portfolio recommendations")}</h2><p class="subtle">${t("Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.")}</p></div><div class="dc-head-side">${asOf}<span class="dc-count">Showing ${filtered.length} of ${all.length}</span></div></div>${summary}${pfDecisionFilters(all)}${filtered.length ? `<div class="dc-list">${sorted.map(r => pfDecisionCard(r, all.indexOf(r))).join("")}</div>` : empty}${pfDecisionHistory()}`;
 }
 
 function pfScrollChat() {
@@ -1016,11 +1396,36 @@ const actions = {
   },
   "read-notification": async el => {
     const id = el.dataset.id;
+    const linkTab = el.dataset.linkTab || "";
+    const projectId = el.dataset.projectId || "";
     await apiFetch(`/notifications/${id}/read`, { method: "POST" });
     state.notifications = (state.notifications || []).map(n => String(n.id) === String(id) ? { ...n, is_read: true } : n);
     state.unreadNotificationsCount = state.notifications.filter(n => !n.is_read).length;
     state.notificationsOpen = false;
     render();
+
+    if (linkTab === "supervisor") {
+      resetProject();
+      const request = tabRequest;
+      const pf = pfState();
+      pf.tab = "decisions";
+      pf.recommendations = null;
+      render();
+      try {
+        await reloadProjects();
+        if (request === tabRequest) await loadPf();
+      } catch (e) {
+        if (request !== tabRequest || e.message === "unauthorized") return;
+        state.notice = { type: "error", text: e.message };
+        render();
+      }
+      return;
+    }
+
+    if (projectId) {
+      const tab = linkTab === "updates" ? "updates" : linkTab === "decisions" ? "decisions" : "overview";
+      await openProject(Number(projectId), tab);
+    }
   },
   "change-decide-4": async el => {
     const context = projectContext;
@@ -1075,71 +1480,77 @@ const actions = {
       render();
     }
   },
-  "pf-tab": t => { const pf = pfState(); pf.tab = t.dataset.tab; if (pf.tab === "decisions") pf.recommendations = null; render(); loadPf(); if (pf.tab === "assistant") pfScrollChat(); },
+  "pf-tab": t => { const pf = pfState(); pf.tab = t.dataset.tab; if (pf.tab === "decisions") { pf.recommendations = null; pf.recommendationsGeneratedAt = null; pf.decisionHistory = null; } render(); loadPf(); if (pf.tab === "assistant") pfScrollChat(); },
+  "pf-decision-filter": el => {
+    const pf = pfState();
+    if (el.dataset.key === "severity") pf.decisionSeverity = el.value;
+    if (el.dataset.key === "project") pf.decisionProject = el.value;
+    render();
+  },
+  "pf-decision-reset": () => {
+    const pf = pfState();
+    pf.decisionSeverity = "all";
+    pf.decisionProject = "all";
+    render();
+  },
   "supervisor-decision": async el => {
     if (!isPM()) return;
     const pf = pfState(), recommendation = pf.recommendations?.[Number(el.dataset.index)];
     if (!recommendation) return;
     const decision = el.dataset.decision;
-    const note = window.prompt(`PM note for ${decision.replaceAll("_", " ")}:`, decision === "modify" ? recommendation.reason : "");
-    if (note === null) return;
+    const card = el.closest(".dc-card");
+    const note = (card?.querySelector('[data-role="decision-note"]')?.value || "").trim();
+    const changeTask = Number(card?.querySelector('[data-role="change-task"]')?.value || 0);
+    const changeTitle = (card?.querySelector('[data-role="change-title"]')?.value || "").trim();
+    const changeReason = (card?.querySelector('[data-role="change-reason"]')?.value || "").trim();
+    if (decision === "approve" && changeTask && changeTitle && changeTitle.length < 5) {
+      state.notice = { type: "warning", text: "The new task title must be at least 5 characters." };
+      render();
+      return;
+    }
     try {
       const saved = await post(`/supervisor/projects/${recommendation.project_id}/recommendations/decision`, { recommendation, decision, note });
-      if (decision === "approve" && window.confirm("Decision approved. Propose a reviewable task change now?")) {
-        const task_id = Number(window.prompt("Approved task ID to change:"));
-        if (!task_id) return;
-        const reason = window.prompt("Why should this task change?", note || recommendation.reason);
-        if (reason === null) return;
-        const title = window.prompt("Updated task title (leave blank to keep it):", "");
-        const change = { task_id, reason };
-        if (title && title.trim()) change.title = title.trim();
-        await post(`/supervisor/projects/${recommendation.project_id}/decisions/${saved.id}/proposed_changes`, change);
+      let changeCreated = false;
+      let changeWarning = null;
+      if (decision === "approve" && changeTask) {
+        const reason = changeReason || note || recommendation.reason || "Approved supervisor recommendation";
+        try {
+          const change = { task_id: changeTask, reason };
+          if (changeTitle) change.title = changeTitle;
+          await post(`/supervisor/projects/${recommendation.project_id}/decisions/${saved.id}/proposed_changes`, change);
+          changeCreated = true;
+        } catch (err) {
+          changeWarning = `The decision was recorded, but the change draft failed: ${err.message}`;
+        }
       }
       pf.recommendations = null;
-      state.notice = { type: "ok", text: "PM decision recorded." };
+      pf.recommendationsGeneratedAt = null;
+      pf.decisionHistory = null;
+      state.notice = changeWarning
+        ? { type: "warning", text: changeWarning }
+        : { type: "ok", text: changeCreated ? "PM decision recorded and a change draft was created." : "PM decision recorded." };
     } catch (e) { state.notice = { type: "error", text: e.message }; }
     render();
     if (pf.tab === "decisions") loadPf();
   },
-  "pf-send": async () => {
-    const pf = pfState();
+  "pf-send": () => {
     const input = document.getElementById("pf-input");
-    const text = (input && input.value || "").trim();
-    if (!text || pf.busy) return;
-    pf.chat.push({ role: "user", content: text });
-    pf.busy = true; render();
-    try {
-      const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
-      const res = await post("/portfolio/chat", { messages: history });
-      pf.chat.push({ role: "assistant", content: res.reply, suggestions: res.suggestions || [] });
-    } catch (e) {
-      if (e.message === "unauthorized") throw e;
-      pf.chat.push({ role: "assistant", content: "I could not answer just now: " + e.message, suggestions: [] });
-    }
-    pf.busy = false; render();
-    const el = document.getElementById("pf-input"); if (el) el.focus();
-    pfScrollChat();
+    return pfSend(((input && input.value) || "").trim());
   },
-  "pf-starter": async t => {
+  "pf-starter": t => pfSend(t.dataset.text),
+  "pf-option": t => {
     const pf = pfState();
-    if (pf.busy) return;
-    pf.chat.push({ role: "user", content: t.dataset.text });
-    pf.busy = true; render();
-    try {
-      const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
-      const res = await post("/portfolio/chat", { messages: history });
-      pf.chat.push({ role: "assistant", content: res.reply, suggestions: res.suggestions || [] });
-    } catch (e) {
-      if (e.message === "unauthorized") throw e;
-      pf.chat.push({ role: "assistant", content: "I could not answer just now: " + e.message, suggestions: [] });
-    }
-    pf.busy = false; render();
-    const el = document.getElementById("pf-input"); if (el) el.focus();
-    pfScrollChat();
+    const msg = pf.chat[Number(t.dataset.msg)];
+    const opt = msg && msg.options && msg.options[Number(t.dataset.i)];
+    if (!opt) return;
+    return pfSend(state.lang === "ar"
+      ? `خلينا نتعمق في الخيار "${opt.title}": إيه اللي أحتاج أتأكد منه قبل ما أختاره، وإيه أول خطوة عملية؟`
+      : `Let's go deeper on "${opt.title}": what should I verify before choosing it, and what is the first concrete step?`);
   },
   "pf-refresh": async () => {
     const pf = pfState();
     pf.overview = pf.resources = pf.risks = pf.recommendations = null;
+    pf.recommendationsGeneratedAt = pf.decisionHistory = null;
     render();
     loadPf();
   },
@@ -1156,6 +1567,7 @@ const actions = {
     }
   },
   "open-project": t => openProject(Number(t.dataset.id)),
+  "open-project-tab": t => openProject(Number(t.dataset.id), t.dataset.tab || "overview"),
   "tab": el => loadProjectTab(el.dataset.tab, projectContext, el.dataset.version ? Number(el.dataset.version) : null),
   "kg-refresh": async () => { await reloadKnowledgeGraph(projectContext); render(); },
   "kg-focus": async el => { await kgLoadFocus(projectContext, Number(el.dataset.id)); render(); },
@@ -1303,6 +1715,14 @@ const submitters = {
 };
 
 app.addEventListener("click", async ev => {
+  const t = ev.target.closest("[data-action]");
+  if (!t || !actions[t.dataset.action]) return;
+  const context = projectContext;
+  try { await actions[t.dataset.action](t, ev); }
+  catch (e) { if (e.message !== "unauthorized" && context === projectContext) { state.notice = { type: "error", text: e.message }; render(); } }
+});
+
+app.addEventListener("change", async ev => {
   const t = ev.target.closest("[data-action]");
   if (!t || !actions[t.dataset.action]) return;
   const context = projectContext;

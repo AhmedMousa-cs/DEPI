@@ -254,6 +254,7 @@ def record_pm_decision(
     source_event_id: int | None = None,
     source_change_id: int | None = None,
     created_by: int | str | None = None,
+    subject_type: str = "project",
 ) -> Decision:
     """Saves the PM decision record in decisions."""
     decided_by_id = None
@@ -264,7 +265,7 @@ def record_pm_decision(
 
     decision = Decision(
         project_id=project_id,
-        subject_type="project",
+        subject_type=subject_type,
         subject_id=project_id,
         title=title,
         reason=rationale,

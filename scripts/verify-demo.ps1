@@ -6,13 +6,15 @@
     Checks the stack (api, alembic head, worker, frontend), the PM login, the demo
     project's plan-review state, its target end date and milestone, whether the
     draft was built from the current project dates, the computed decision options,
-    the PDF export, the portfolio risk summary and today's LLM token spend. Prints
-    one PASS/FAIL line per check and exits 1 if anything fails, so it can gate the
-    demo.
+    the supervisor API, the PDF export, the portfolio risk summary and today's LLM
+    token spend. Prints one PASS/FAIL line per check and exits 1 if anything fails,
+    so it can gate the demo.
 
     Every check is a GET except the login and the read-only decision-options
     computation. Approving or rejecting a plan is the demo itself - this script
-    never writes a draft, decision or event.
+    never writes a draft, decision or event, and never calls the LLM (the
+    supervisor route is verified from the OpenAPI schema, not by generating a
+    recommendation).
 
 .PARAMETER ProjectId
     The project whose plan-review state is checked. Default 17.
@@ -244,6 +246,17 @@ try {
     Write-Check ($sum -eq [int]$s.total) "risk chips add up" ("{0} = {1}c + {2}h + {3}m + {4}l" -f $s.total, $s.critical, $s.high, $s.medium, $s.low)
 } catch {
     Write-Check $false "portfolio risks" $_.Exception.Message
+}
+
+Write-Host ""
+Write-Host "Supervisor"
+try {
+    $openapi = Get-Json "$ApiBase/openapi.json"
+    $paths = @($openapi.paths.PSObject.Properties.Name)
+    $hasSupervisor = $paths -contains "/supervisor/recommendations"
+    Write-Check $hasSupervisor "recommendations route" "/supervisor/recommendations"
+} catch {
+    Write-Check $false "recommendations route" $_.Exception.Message
 }
 
 Write-Host ""

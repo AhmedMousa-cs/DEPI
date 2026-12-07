@@ -259,7 +259,7 @@ make eval-agent4
 make eval-graphrag          # opt-in GraphRAG grounding judge (skipped without GROQ_API_KEY)
 ```
 
-Current state: **792 backend tests**, 82 test modules, deterministic golden projects A/B/C, a
+Current state: **804 backend tests**, 83 test modules, deterministic golden projects A/B/C, a
 DeepEval tool-correctness suite for Agent 4, and graph API/security/performance coverage.
 
 > Run only **one** pytest session at a time — every run rebuilds the shared `nexus_test` database.
@@ -309,7 +309,7 @@ demo_data/          brief, transcript and team CSV for the demo project
 | File | Contents |
 |---|---|
 | [`docs/HANDOFF.md`](docs/HANDOFF.md) | Milestone-by-milestone evidence log (the source of truth) |
-| [`docs/decisions.md`](docs/decisions.md) | Architecture Decision Records (ADR-001 → ADR-032) |
+| [`docs/decisions.md`](docs/decisions.md) | Architecture Decision Records (ADR-001 → ADR-033) |
 | [`docs/plan-approval.md`](docs/plan-approval.md) | How the approval gate and Agent 4 work |
 | [`docs/demo-script.md`](docs/demo-script.md) | End-to-end demo script: pipeline, gate, updates, rebuild, decisions |
 | [`docs/project-a-brief.md`](docs/project-a-brief.md) | Demo brief used by the script |

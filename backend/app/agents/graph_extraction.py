@@ -105,15 +105,26 @@ def save_candidate_edges(
             },
         )
         nodes += int(created)
-        if concept.related_to_entity_table is None or concept.related_to_entity_id is None:
-            continue
-        target = db.scalar(
-            select(KnowledgeNode).where(
-                KnowledgeNode.project_id == project_id,
-                KnowledgeNode.entity_table == concept.related_to_entity_table,
-                KnowledgeNode.entity_id == concept.related_to_entity_id,
+        if concept.related_to_entity_table is not None and concept.related_to_entity_id is not None:
+            target = db.scalar(
+                select(KnowledgeNode).where(
+                    KnowledgeNode.project_id == project_id,
+                    KnowledgeNode.entity_table == concept.related_to_entity_table,
+                    KnowledgeNode.entity_id == concept.related_to_entity_id,
+                )
             )
-        )
+            relation_type = concept.relation_type
+        else:
+            # No concrete task/requirement/risk id was named: attach the candidate concept
+            # to the source node it was extracted from so provenance stays connected.
+            target = db.scalar(
+                select(KnowledgeNode).where(
+                    KnowledgeNode.project_id == project_id,
+                    KnowledgeNode.entity_table == "sources",
+                    KnowledgeNode.entity_id == source_id,
+                )
+            )
+            relation_type = "RELATED_TO"
         if target is None:
             continue
         edges += int(
@@ -122,7 +133,7 @@ def save_candidate_edges(
                 project_id=project_id,
                 source=node,
                 target=target,
-                relation_type=concept.relation_type,
+                relation_type=relation_type,
                 reason=f"LLM concept '{concept.label[:80]}' from source {source_id}",
                 extraction_method="llm",
                 confidence=confidence,

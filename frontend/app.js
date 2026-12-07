@@ -1231,9 +1231,10 @@ function kgView() {
   const relations = Object.keys(kg.overview.edges_by_type || {});
   const typeOptions = `<option value="">All node types</option>${types.map(type => `<option value="${esc(type)}"${kg.typeFilter === type ? " selected" : ""}>${esc(type)}</option>`).join("")}`;
   const relationOptions = `<option value="">All relationships</option>${relations.map(rel => `<option value="${esc(rel)}"${kg.relationFilter === rel ? " selected" : ""}>${esc(rel)}</option>`).join("")}`;
+  const nodeChips = kg.nodes.map(node => `<button class="btn btn-small ${node.id === kg.focusId ? "btn-primary" : "btn-secondary"}" data-action="kg-focus" data-id="${node.id}" title="${esc(node.node_type)}">${esc((node.label || "").slice(0, 32))}</button>`).join("");
   return `<div class="page-head"><div><div class="eyebrow">M9 · GraphRAG</div><h1>Knowledge Graph</h1><p>Deterministic edges from real foreign keys, plus candidate concepts extracted from notes. PM review decides what becomes verified.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-secondary btn-small" data-action="kg-refresh">↻ Refresh</button>${isPM() ? '<button class="btn btn-primary btn-small" data-action="kg-rebuild">Rebuild graph</button>' : ""}</div></div>
     <div class="grid stats kg-stats">${["total_nodes", "total_edges"].map(key => `<div class="stat"><div class="stat-icon">${key === "total_nodes" ? "◎" : "⇄"}</div><div><div class="label">${key === "total_nodes" ? "Nodes" : "Edges"}</div><div class="value">${esc(kg.overview[key])}</div></div></div>`).join("")}<div class="stat"><div class="stat-icon green">✓</div><div><div class="label">Last rebuilt</div><div class="value" style="font-size:13px">${esc(kg.overview.last_rebuilt_at ? fmtDateTime(kg.overview.last_rebuilt_at) : "Never")}</div></div></div></div>
-    <section class="card section-card"><div class="card-body kg-toolbar"><input id="kg-search" class="kg-search" placeholder="Search nodes by label…" maxlength="200"><button class="btn btn-secondary btn-small" data-action="kg-search">Search</button><select onchange="kgSetType(this.value)">${typeOptions}</select><select onchange="kgSetRelation(this.value)">${relationOptions}</select><label class="subtle">Depth <input type="range" min="1" max="3" value="${kg.depth}" onchange="kgSetDepth(this.value)"></label></div></section>
+    <section class="card section-card"><div class="card-body kg-toolbar"><input id="kg-search" class="kg-search" value="${esc(kg.searchQuery || "")}" placeholder="Search nodes by label…" maxlength="200"><button class="btn btn-secondary btn-small" data-action="kg-search">Search</button><select onchange="kgSetType(this.value)">${typeOptions}</select><select onchange="kgSetRelation(this.value)">${relationOptions}</select><label class="subtle">Depth <input type="range" min="1" max="3" value="${kg.depth}" onchange="kgSetDepth(this.value)"></label></div>${nodeChips ? `<div class="card-body" style="padding-top:0"><div class="subtle" style="margin-bottom:6px">Project nodes (${kg.nodes.length}) — click any node to inspect its neighborhood:</div><div class="row-meta" style="max-height:110px;overflow-y:auto">${nodeChips}</div></div>` : ""}</section>
     <div class="grid kg-grid"><section class="card section-card"><h2>Graph</h2><div class="kg-canvas">${kgSvg(kg)}</div><p class="hint">Click a node to inspect it. Dashed orange edges are candidate (unverified); solid edges are verified.</p></section><section class="card section-card"><h2>Selected entity</h2>${kgDetailPanel(kg)}</section></div>
     <div class="grid kg-grid"><section class="card section-card"><h2>Ask the graph</h2><div class="kg-ask"><textarea id="kg-question" rows="2" maxlength="500" placeholder="e.g. What depends on the login task?"></textarea><button class="btn btn-primary btn-small" data-action="kg-ask"${kg.busy ? " disabled" : ""}>Ask</button></div><div class="pf-panel" style="margin-top:12px"><div class="pf-chat-scroll" style="height:auto;min-height:0;max-height:320px">${kgAnswerPanel(kg)}</div></div></section>${isPM() ? `<section class="card section-card"><h2>Candidate edges</h2>${kgCandidatePanel(kg)}</section>` : ""}</div>`;
 }
@@ -1241,10 +1242,20 @@ function kgView() {
 async function kgSetType(value) {
   const context = projectContext, kg = kgState();
   if (!isCurrentProject(context)) return;
-  const match = kg.nodes.find(node => !value || node.node_type === value);
   kg.typeFilter = value;
-  if (!match) { state.notice = { type: "warning", text: "No node of that type in the first 100 nodes." }; render(); return; }
-  await kgLoadFocus(context, match.id);
+  const qs = new URLSearchParams({ limit: "100" });
+  if (value) qs.set("node_type", value);
+  if (kg.searchQuery) qs.set("q", kg.searchQuery);
+  const page = await api(`/projects/${context.id}/knowledge-graph/nodes?${qs.toString()}`);
+  if (!isCurrentProject(context)) return;
+  kg.nodes = page.items || [];
+  if (!kg.nodes.length) {
+    kg.focusId = null; kg.detail = null; kg.subgraph = null;
+    state.notice = { type: "warning", text: "No node of that type in this project." };
+    render();
+    return;
+  }
+  await kgLoadFocus(context, kg.nodes[0].id);
   render();
 }
 function kgSetRelation(value) { kgState().relationFilter = value; render(); }
@@ -1279,9 +1290,18 @@ function overviewView() {
   return `${isPM() ? orchestratorPanel() : ""}<div class="grid two-col"><section class="card section-card"><h2>Project snapshot</h2><p class="section-intro">Saved in PostgreSQL; survives a browser refresh.</p><div class="keyvals">${kv("Status", STATUS[p.status] || p.status)}${kv("Start", fmtDate(p.start_date))}${kv("Target end", fmtDate(p.end_date))}${kv("Team", state.team.length + " members · " + hours + " h/week")}${kv("Team Leader", leader ? leader.name + (leader.user_email ? " (" + leader.user_email + ")" : "") : "Not assigned")}${kv("Sources", String((p.sources || []).length))}</div></section><section class="card section-card"><h2>Project brief</h2><p class="section-intro">${esc(p.goal || "No goal added")}</p><div style="white-space:pre-wrap;font-size:13px">${esc(p.brief || "No brief")}</div></section></div>${isPM() ? `<div class="callout">${t("Open Scope review to extract and approve requirements. Build the work plan with Agent 2, then review and approve the schedule in Plan review.")}</div>` : ""}`;
 }
 
+function isUserEditing() {
+  if (state.modal) return true;
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
 async function refreshOrchestrator(context = projectContext) {
   if (!isCurrentProject(context)) return;
   const previousGateKind = state.orchestrator?.gate?.kind;
+  const previousSnapshot = JSON.stringify({ o: state.orchestrator, e: state.orchestratorError });
   try { state.orchestrator = await api(`/projects/${context.id}/orchestrator`); state.orchestratorError = null; }
   catch (e) { if (e.message === "unauthorized") return; state.orchestratorError = e.message; }
   if (!isCurrentProject(context)) return;
@@ -1295,7 +1315,8 @@ async function refreshOrchestrator(context = projectContext) {
     if (state.tab === "plan") await reloadPlan(context).catch(() => {});
     if (state.tab === "planreview") await reloadPlanReview(false, context).catch(() => {});
   }
-  if (state.page === "project") render();
+  const changed = JSON.stringify({ o: state.orchestrator, e: state.orchestratorError }) !== previousSnapshot;
+  if (state.page === "project" && !isUserEditing() && (changed || gateJustOpened)) render();
 }
 function orchestratorPanel() {
   const o = state.orchestrator || {}, j = o.job, gate = o.gate;
@@ -1575,8 +1596,13 @@ const actions = {
     const context = projectContext, kg = kgState();
     const input = document.getElementById("kg-search");
     const query = (input && input.value || "").trim();
-    if (!isCurrentProject(context) || !query) return;
-    const page = await api(`/projects/${context.id}/knowledge-graph/nodes?limit=100&q=${encodeURIComponent(query)}`);
+    if (!isCurrentProject(context)) return;
+    kg.searchQuery = query;
+    const qs = new URLSearchParams({ limit: "100" });
+    if (query) qs.set("q", query);
+    if (kg.typeFilter) qs.set("node_type", kg.typeFilter);
+    const page = await api(`/projects/${context.id}/knowledge-graph/nodes?${qs.toString()}`);
+    if (!isCurrentProject(context)) return;
     kg.nodes = page.items || [];
     kg.detail = null;
     kg.subgraph = null;
@@ -1593,7 +1619,7 @@ const actions = {
     render();
     setTimeout(async () => {
       if (!isCurrentProject(context) || state.tab !== "knowledge") return;
-      try { await reloadKnowledgeGraph(context); render(); } catch (_) { /* keep the last view */ }
+      try { await reloadKnowledgeGraph(context); if (!isUserEditing()) render(); } catch (_) { /* keep the last view */ }
     }, 5000);
   },
   "kg-ask": async () => {
@@ -1934,7 +1960,7 @@ function pollProjectJob(context, tab, job) {
   context.polls[tab] = poll;
   state[jobKey] = job;
   const current = () => isCurrentProject(context) && context.polls[tab] === poll;
-  const visible = () => current() && state.tab === tab && !state.modal;
+  const visible = () => current() && state.tab === tab && !isUserEditing();
 
   const tick = async () => {
     try {

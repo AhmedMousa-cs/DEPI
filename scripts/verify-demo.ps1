@@ -32,7 +32,7 @@
 #>
 param(
     [string]$ApiBase = "http://localhost:8000",
-    [string]$FrontendBase = "http://localhost:5500",
+    [string]$FrontendBase = "http://localhost:8080",
     [int]$ProjectId = 17,
     [string]$Email = "pm@nexus.test",
     [string]$Password = "pm12345",

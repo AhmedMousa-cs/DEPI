@@ -113,6 +113,8 @@ const AR = {
   "Assumes": "بيفترض",
   "Changes my mind if": "هغيّر رأيي لو",
   "I could not answer just now: ": "مقدرتش أجاوب دلوقتي: ",
+  "I could not reach the server. Check that the API is running, then try again.": "مقدرتش أوصل للسيرفر. اتأكد إن الـ API شغال وجرّب تاني.",
+  "Try again": "جرّب تاني",
   "The AI assistant is available to the Project Manager.": "المساعد الذكي متاح لمدير المشروع.",
   "Plan review": "مراجعة الخطة",
   "Refresh": "تحديث",
@@ -804,7 +806,7 @@ function pfAssistant() {
     const changes = o.changes_if ? `<div class="pf-option-flip"><b>${t("Changes my mind if")}:</b> ${esc(o.changes_if)}</div>` : "";
     return `<div class="pf-option${o.recommended ? " recommended" : ""}"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b>${o.recommended ? `<span class="pf-option-badge">${t("Recommended")}</span>` : ""}</div><p dir="auto">${esc(o.detail)}</p>${assumptions}${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}${changes}${evidence}<button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button></div>`;
   }).join("")}</div>` : "";
-  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
+  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.failed ? `<button class="btn btn-secondary btn-small" data-action="pf-retry" data-msg="${i}">↻ ${t("Try again")}</button>` : ""}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
   const starters = [
     "What needs my attention most today?",
     "Who is overloaded right now, and why?",
@@ -822,12 +824,16 @@ async function pfSend(text) {
   pf.chat.push({ role: "user", content: text });
   pf.busy = true; render();
   try {
-    const history = pf.chat.map(m => ({ role: m.role, content: m.content })).slice(-12);
+    const history = pf.chat.filter(m => !m.failed).map(m => ({ role: m.role, content: m.content })).slice(-12);
     const res = await post("/portfolio/chat", { messages: history });
     pf.chat.push({ role: "assistant", content: res.reply, options: res.options || [], suggestions: res.suggestions || [] });
   } catch (e) {
     if (e.message === "unauthorized") throw e;
-    pf.chat.push({ role: "assistant", content: t("I could not answer just now: ") + e.message, options: [], suggestions: [] });
+    const offline = /failed to fetch|networkerror|load failed/i.test(e.message);
+    pf.chat.push({ role: "assistant", failed: true, options: [], suggestions: [],
+      content: offline
+        ? t("I could not reach the server. Check that the API is running, then try again.")
+        : t("I could not answer just now: ") + e.message });
   }
   pf.busy = false; render();
   const el = document.getElementById("pf-input"); if (el) el.focus();
@@ -1559,6 +1565,23 @@ const actions = {
     const pid = Number(t.dataset.project);
     if (!pid) return;
     return openProject(pid, t.dataset.tab || "overview");
+  },
+  "pf-retry": t => {
+    const pf = pfState();
+    if (pf.busy) return;
+    const idx = Number(t.dataset.msg);
+    const failed = pf.chat[idx];
+    if (!failed || !failed.failed) return;
+    let userIdx = -1;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (pf.chat[i].role === "user") { userIdx = i; break; }
+    }
+    if (userIdx < 0) return;
+    const text = pf.chat[userIdx].content;
+    pf.chat.splice(idx, 1);
+    pf.chat.splice(userIdx, 1);
+    render();
+    return pfSend(text);
   },
   "pf-refresh": async () => {
     const pf = pfState();

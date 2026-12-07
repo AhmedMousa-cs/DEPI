@@ -418,17 +418,61 @@ def portfolio_risks(db: Session, user) -> dict:
 # --------------------------------------------------------------------------- assistant chat
 
 
+def _people_summary(rows: list[dict]) -> list[dict]:
+    """Group the per-project membership rows into one compact record per person.
+
+    A person can appear on many projects; grouping keeps the snapshot small and makes the
+    cross-project picture explicit: total weekly hours against their real capacity, plus the
+    per-project load and window that a move decision needs.
+    """
+    by_name: dict[str, dict] = {}
+    for r in rows:
+        person = by_name.setdefault(r["name"], {
+            "name": r["name"], "role": r["role"],
+            "hours_per_week": 0.0, "capacity_hours_per_week": 0.0,
+            "assigned_tasks": 0, "projects": [],
+        })
+        person["hours_per_week"] += float(r["hours_per_week"] or 0)
+        person["assigned_tasks"] += int(r["assigned_tasks"] or 0)
+        person["capacity_hours_per_week"] = max(
+            person["capacity_hours_per_week"], float(r["capacity_hours_per_week"] or 40)
+        )
+        entry = {
+            "id": r["project_id"],
+            "hours_per_week": round(float(r["hours_per_week"] or 0), 1),
+            "utilization_pct": r["utilization_pct"],
+            "assigned_tasks": r["assigned_tasks"],
+        }
+        if r["window_start"] or r["window_end"]:
+            entry["window"] = [r["window_start"], r["window_end"]]
+        person["projects"].append(entry)
+    for person in by_name.values():
+        person["hours_per_week"] = round(person["hours_per_week"], 1)
+        capacity = person["capacity_hours_per_week"] or 40
+        person["utilization_pct"] = round(100 * person["hours_per_week"] / capacity)
+    return sorted(by_name.values(),
+                  key=lambda p: (p["hours_per_week"], p["assigned_tasks"]), reverse=True)
+
+
 def _chat_snapshot(db: Session, user) -> dict:
     """The deterministic truth the assistant answers from: today's portfolio, compact.
 
     Beyond the health summary it carries the assignment facts a real advisory needs:
     who is on which project, their weekly load and window, unassigned work per project,
-    and the aggregated cross-project overload that a single project row can hide.
+    and the aggregated cross-project overload that a single project row can hide. The
+    payload is deliberately bounded (people grouped, top risks only) so a free-tier model
+    cannot be pushed over its token limit by a large portfolio.
     """
     overview = portfolio_overview(db, user)
     resources = portfolio_resources(db, user)
     risks = portfolio_risks(db, user)
-    people = sorted(resources["members"], key=lambda r: r["hours_per_week"], reverse=True)
+    risk_rows = [
+        {
+            "type": r["type"], "severity": r["severity"], "project_name": r["project_name"],
+            "message": r["message"][:180], "suggestion": r["suggestion"][:180],
+        }
+        for r in risks["risks"][:16]
+    ]
     return {
         "today": date.today().isoformat(),
         "portfolio": overview["summary"],
@@ -444,35 +488,21 @@ def _chat_snapshot(db: Session, user) -> dict:
             }
             for c in overview["projects"]
         ],
-        "people": [
-            {
-                "name": r["name"], "role": r["role"],
-                "project_id": r["project_id"], "project_name": r["project_name"],
-                "hours_per_week": r["hours_per_week"],
-                "capacity_hours_per_week": r["capacity_hours_per_week"],
-                "utilization_pct": r["utilization_pct"],
-                "assigned_tasks": r["assigned_tasks"],
-                "window_start": r["window_start"], "window_end": r["window_end"],
-            }
-            for r in people[:80]
-        ],
+        "people": _people_summary(resources["members"]),
         "cross_project_overload": cross_project_overload_from_rows(resources["members"]),
-        "recent_decisions": assistant_decision_memory(db, limit=8),
+        "recent_decisions": assistant_decision_memory(db, limit=6),
         "resources": {
             "summary": resources["summary"],
-            "conflicts": resources["conflicts"],
-            # only the notable people keep the payload small for the chat
-            "overallocated": [
-                {k: r[k] for k in ("name", "project_name", "utilization_pct",
-                                   "hours_per_week", "capacity_hours_per_week")}
-                for r in resources["members"] if r["overallocated"]
-            ],
+            "conflicts": resources["conflicts"][:8],
         },
-        "risks": [
-            {k: r[k] for k in ("type", "severity", "project_name", "message", "suggestion")}
-            for r in risks["risks"]
-        ],
+        "risks": risk_rows,
+        "risks_total": len(risks["risks"]),
     }
+
+
+def _has_arabic(text: str) -> bool:
+    """True when the text contains Arabic script (covers Egyptian dialect and mixed input)."""
+    return any("\u0600" <= ch <= "\u06ff" for ch in text)
 
 
 def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
@@ -490,8 +520,14 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         "snapshot": snapshot,
         "conversation": history,
     }
+    system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
+    last_user = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+    if _has_arabic(last_user):
+        # deterministic language hint: a short Arabic question must not drift into English
+        system_prompt += ("\n\nThe PM's latest message is in Arabic. Reply in Arabic, "
+                          "including option titles, details and trade-offs.\n")
     llm_messages = [
-        {"role": "system", "content": _PROMPT_PATH.read_text(encoding="utf-8")},
+        {"role": "system", "content": system_prompt},
         # the snapshot AND the conversation are untrusted data; the prompt says so explicitly
         {"role": "user", "content": json.dumps(payload, ensure_ascii=False, default=str)},
     ]

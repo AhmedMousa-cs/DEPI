@@ -324,9 +324,11 @@ def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
     # the advisory snapshot carries the assignment facts, not just project health
     snapshot = json.loads(payload)["snapshot"]
     assert "today" in snapshot
-    assert any(p["name"] == "Ahmed Advisor" and p["project_id"] == pid
-               for p in snapshot["people"])
+    person = next(p for p in snapshot["people"] if p["name"] == "Ahmed Advisor")
+    assert any(pr["id"] == pid for pr in person["projects"])
+    assert person["hours_per_week"] > 0
     assert "cross_project_overload" in snapshot
+    assert snapshot["risks_total"] >= len(snapshot["risks"])
     assert any(p["id"] == pid and p["unassigned_tasks"] == 1 for p in snapshot["projects"])
     # decision memory: the PM's own latest disposition travels with the snapshot
     memory = snapshot["recent_decisions"]

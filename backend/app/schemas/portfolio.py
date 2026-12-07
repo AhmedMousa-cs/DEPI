@@ -32,7 +32,7 @@ class PortfolioChatInput(BaseModel):
 class ChatSuggestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=160)
     action: str = Field(min_length=1, max_length=40)
     project_id: int | None = None
 
@@ -42,7 +42,7 @@ class ChatEvidence(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    label: str = Field(min_length=1, max_length=80)
+    label: str = Field(min_length=1, max_length=160)
     project_id: int | None = None
     tab: str = Field(default="overview", max_length=20)
 
@@ -52,12 +52,12 @@ class ChatOption(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(min_length=1, max_length=80)
-    detail: str = Field(min_length=1, max_length=600)
-    tradeoff: str = Field(default="", max_length=400)
+    title: str = Field(min_length=1, max_length=100)
+    detail: str = Field(min_length=1, max_length=800)
+    tradeoff: str = Field(default="", max_length=500)
     recommended: bool = False
     assumptions: list[str] = Field(default_factory=list, max_length=3)
-    changes_if: str = Field(default="", max_length=300)
+    changes_if: str = Field(default="", max_length=400)
     evidence: list[ChatEvidence] = Field(default_factory=list, max_length=4)
 
 

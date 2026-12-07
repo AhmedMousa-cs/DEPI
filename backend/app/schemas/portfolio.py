@@ -37,6 +37,16 @@ class ChatSuggestion(BaseModel):
     project_id: int | None = None
 
 
+class ChatEvidence(BaseModel):
+    """A fact behind an option, pointing at the project tab that owns it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=80)
+    project_id: int | None = None
+    tab: str = Field(default="overview", max_length=20)
+
+
 class ChatOption(BaseModel):
     """One advisory option the PM can weigh; never an action the assistant performs."""
 
@@ -45,6 +55,10 @@ class ChatOption(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     detail: str = Field(min_length=1, max_length=600)
     tradeoff: str = Field(default="", max_length=400)
+    recommended: bool = False
+    assumptions: list[str] = Field(default_factory=list, max_length=3)
+    changes_if: str = Field(default="", max_length=300)
+    evidence: list[ChatEvidence] = Field(default_factory=list, max_length=4)
 
 
 class PortfolioChatOutput(BaseModel):

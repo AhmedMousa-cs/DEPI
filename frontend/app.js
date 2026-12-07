@@ -109,6 +109,9 @@ const AR = {
   "Should I move work between people? Compare the trade-offs": "أنقل شغل بين الناس؟ قارن المقابل",
   "Trade-off": "المقابل",
   "Discuss this option": "ناقش الخيار ده",
+  "Recommended": "موصى به",
+  "Assumes": "بيفترض",
+  "Changes my mind if": "هغيّر رأيي لو",
   "I could not answer just now: ": "مقدرتش أجاوب دلوقتي: ",
   "The AI assistant is available to the Project Manager.": "المساعد الذكي متاح لمدير المشروع.",
   "Plan review": "مراجعة الخطة",
@@ -795,7 +798,12 @@ function pfRich(text) {
 function pfAssistant() {
   if (!isPM()) return `<div class="callout warning">${t("The AI assistant is available to the Project Manager.")}</div>`;
   const pf = pfState();
-  const options = (m, i) => (m.options && m.options.length) ? `<div class="pf-options">${m.options.map((o, j) => `<div class="pf-option"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b></div><p dir="auto">${esc(o.detail)}</p>${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}<button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button></div>`).join("")}</div>` : "";
+  const options = (m, i) => (m.options && m.options.length) ? `<div class="pf-options">${m.options.map((o, j) => {
+    const evidence = (o.evidence || []).length ? `<div class="pf-evidence-row">${o.evidence.map(e => e.project_id != null ? `<button class="pf-evidence" data-action="pf-evidence" data-project="${e.project_id}" data-tab="${esc(e.tab)}">🔎 ${esc(e.label)}</button>` : `<span class="pf-evidence">${esc(e.label)}</span>`).join("")}</div>` : "";
+    const assumptions = (o.assumptions || []).length ? `<div class="pf-option-assume"><b>${t("Assumes")}:</b> ${o.assumptions.map(esc).join(" · ")}</div>` : "";
+    const changes = o.changes_if ? `<div class="pf-option-flip"><b>${t("Changes my mind if")}:</b> ${esc(o.changes_if)}</div>` : "";
+    return `<div class="pf-option${o.recommended ? " recommended" : ""}"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b>${o.recommended ? `<span class="pf-option-badge">${t("Recommended")}</span>` : ""}</div><p dir="auto">${esc(o.detail)}</p>${assumptions}${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}${changes}${evidence}<button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button></div>`;
+  }).join("")}</div>` : "";
   const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
   const starters = [
     "What needs my attention most today?",
@@ -1546,6 +1554,11 @@ const actions = {
     return pfSend(state.lang === "ar"
       ? `خلينا نتعمق في الخيار "${opt.title}": إيه اللي أحتاج أتأكد منه قبل ما أختاره، وإيه أول خطوة عملية؟`
       : `Let's go deeper on "${opt.title}": what should I verify before choosing it, and what is the first concrete step?`);
+  },
+  "pf-evidence": t => {
+    const pid = Number(t.dataset.project);
+    if (!pid) return;
+    return openProject(pid, t.dataset.tab || "overview");
   },
   "pf-refresh": async () => {
     const pf = pfState();

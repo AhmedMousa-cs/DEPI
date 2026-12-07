@@ -26,19 +26,26 @@ from app.db.models import (
     UserStory,
 )
 from app.services.scheduling import latest_schedule_draft
+from app.services.decision_history import assistant_decision_memory
 from app.llm.runner import run_structured
 from app.schemas.portfolio import PortfolioChatOutput
 
 # A draft older than this is "aging": the pipeline is stalling on a PM decision.
 AGING_DAYS = 3
 
-_PROMPT_PATH = Path(__file__).resolve().parents[1] / "agents" / "prompts" / "pm_assistant_v2.md"
+_PROMPT_PATH = Path(__file__).resolve().parents[1] / "agents" / "prompts" / "pm_assistant_v3.md"
 ASSISTANT_AGENT = "pm_assistant"
-ASSISTANT_PROMPT_VERSION = "pm_assistant_v2"
+ASSISTANT_PROMPT_VERSION = "pm_assistant_v3"
 
 # Actions the dashboard can actually perform; anything else the model invents is dropped.
 ALLOWED_ACTIONS = {
     "open_project", "review_drafts", "view_risks", "view_resources", "schedule",
+}
+
+# Project tabs an evidence reference may deep-link to (same set the Decision center uses).
+ALLOWED_EVIDENCE_TABS = {
+    "overview", "sources", "team", "updates", "scope", "schedule",
+    "planreview", "changes", "decisions",
 }
 
 
@@ -450,6 +457,7 @@ def _chat_snapshot(db: Session, user) -> dict:
             for r in people[:80]
         ],
         "cross_project_overload": cross_project_overload_from_rows(resources["members"]),
+        "recent_decisions": assistant_decision_memory(db, limit=8),
         "resources": {
             "summary": resources["summary"],
             "conflicts": resources["conflicts"],
@@ -511,6 +519,7 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
     # options are advisory text only; cap them and drop blanks/duplicates so the UI stays calm
     options = []
     seen_titles = set()
+    recommended_seen = False
     for o in parsed.options:
         title = o.title.strip()
         detail = o.detail.strip()
@@ -518,7 +527,31 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         if not title or not detail or key in seen_titles:
             continue
         seen_titles.add(key)
-        options.append({"title": title, "detail": detail, "tradeoff": o.tradeoff.strip()})
+        evidence = []
+        for e in o.evidence:
+            label = e.label.strip()
+            if not label:
+                continue
+            if e.project_id is not None and e.project_id not in visible:
+                continue
+            tab = (e.tab or "overview").strip().lower()
+            if tab not in ALLOWED_EVIDENCE_TABS:
+                tab = "overview"
+            evidence.append({"label": label, "project_id": e.project_id, "tab": tab})
+            if len(evidence) == 4:
+                break
+        recommended = bool(o.recommended) and not recommended_seen
+        if recommended:
+            recommended_seen = True
+        options.append({
+            "title": title,
+            "detail": detail,
+            "tradeoff": o.tradeoff.strip(),
+            "recommended": recommended,
+            "assumptions": [a.strip() for a in o.assumptions if a.strip()][:3],
+            "changes_if": o.changes_if.strip(),
+            "evidence": evidence,
+        })
         if len(options) == 3:
             break
 

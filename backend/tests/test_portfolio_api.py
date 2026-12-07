@@ -6,7 +6,7 @@ import json
 import pytest
 from sqlalchemy import select
 
-from app.db.models import AuditLog, Requirement, Task, TeamMember, UserStory
+from app.db.models import AuditLog, Requirement, Task, TeamMember, User, UserStory
 from app.db.session import SessionLocal
 from app.llm.runner import StructuredRun
 from app.schemas.portfolio import PortfolioChatOutput
@@ -212,11 +212,20 @@ def no_langfuse(monkeypatch):
                             options=[
                                 {"title": "   ", "detail": "Dropped by the sanitiser."},
                                 {"title": "Rebalance the hours", "detail": "Move two tasks to a lighter person.",
-                                 "tradeoff": "Needs role confirmation."},
+                                 "tradeoff": "Needs role confirmation.",
+                                 "recommended": True,
+                                 "assumptions": ["  The two tasks are frontend work ", ""],
+                                 "changes_if": "The receiving project has a release in the same window.",
+                                 "evidence": [
+                                     {"label": "Two overdue tasks", "project_id": 999, "tab": "scope"},
+                                     {"label": "Team load", "project_id": None, "tab": "hacked"},
+                                     {"label": "   ", "project_id": None, "tab": "team"},
+                                     {"label": "Capacity", "project_id": None, "tab": "team"},
+                                 ]},
                                 {"title": "Shift the end date", "detail": "Move the deadline one week.",
-                                 "tradeoff": "Client-facing date changes."},
+                                 "tradeoff": "Client-facing date changes.", "recommended": True},
                                 {"title": "Cut scope", "detail": "Drop the lowest-value story.",
-                                 "tradeoff": "Less scope delivered."},
+                                 "tradeoff": "Less scope delivered.", "recommended": True},
                             ],
                             suggestions=[
                                 {"title": "Open Risk project", "action": "open_project", "project_id": 999},
@@ -241,6 +250,17 @@ def test_chat_is_pm_only(no_langfuse):
         "Rebalance the hours", "Shift the end date", "Cut scope",
     ]
     assert body["options"][1]["tradeoff"] == "Client-facing date changes."
+    # one recommended option only, assumptions trimmed, evidence sanitised:
+    # an invented project id is dropped, a blank label is dropped, a bad tab becomes overview
+    first = body["options"][0]
+    assert first["recommended"] is True
+    assert first["assumptions"] == ["The two tasks are frontend work"]
+    assert first["changes_if"] == "The receiving project has a release in the same window."
+    assert first["evidence"] == [
+        {"label": "Team load", "project_id": None, "tab": "overview"},
+        {"label": "Capacity", "project_id": None, "tab": "team"},
+    ]
+    assert [o["recommended"] for o in body["options"]] == [True, False, False]
     # sanitised: the invented project id is dropped, the unknown action is dropped,
     # and only the dashboard-performable suggestion survives
     assert body["suggestions"] == [
@@ -263,6 +283,21 @@ def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
     _seed_story_task(pid, "Overdue work", estimate=8, start=TODAY - timedelta(days=9),
                      end=TODAY - timedelta(days=2), member_id=member)
     _seed_story_task(pid, "Unassigned work", estimate=6, start=TODAY, end=TODAY + timedelta(days=4))
+    from app.supervisor.recommend import record_recommendation_decision
+    with SessionLocal() as s:
+        pm_id = s.scalar(select(User.id).where(User.email == "pm@nexus.test"))
+        record_recommendation_decision(
+            s, project_id=pid,
+            recommendation={
+                "rule": "project_delayed",
+                "reason": "The project is past its planned end date.",
+                "impact": "Delivery slips unless the PM resequences the work.",
+                "evidence": {"rule": "project_delayed", "project_id": pid,
+                             "project_name": "History project", "subject": "Planned end date",
+                             "severity": "high", "days_overdue": 4},
+            },
+            decision="defer", note="Wait for the client", created_by=pm_id,
+        )
     messages = [{"role": "user", "content": f"message {i}"} for i in range(20)]
 
     captured = {}
@@ -293,3 +328,10 @@ def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
                for p in snapshot["people"])
     assert "cross_project_overload" in snapshot
     assert any(p["id"] == pid and p["unassigned_tasks"] == 1 for p in snapshot["projects"])
+    # decision memory: the PM's own latest disposition travels with the snapshot
+    memory = snapshot["recent_decisions"]
+    assert memory and memory[0]["project_id"] == pid
+    assert memory[0]["disposition"] == "defer"
+    assert memory[0]["note"] == "Wait for the client"
+    assert memory[0]["age_days"] == 0
+    assert memory[0]["outcome"] == "Deferred for later review"

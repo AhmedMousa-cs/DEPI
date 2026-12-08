@@ -306,7 +306,7 @@ def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
         captured["payload"] = kwargs["messages"][1]["content"]
         return _fake_llm(PortfolioChatOutput(
             reply="ok",
-            options=[{"title": f"Option {i}", "detail": "Detail"} for i in range(4)],
+            options=[{"title": f"Option {i}", "detail": "Detail", "tradeoff": f"Trade-off {i}"} for i in range(4)],
             suggestions=[]))(**kwargs)
 
     from app.services import portfolio as pf

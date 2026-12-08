@@ -10,6 +10,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import json
+import re
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -40,6 +41,26 @@ ASSISTANT_PROMPT_VERSION = "pm_assistant_v3"
 # Actions the dashboard can actually perform; anything else the model invents is dropped.
 ALLOWED_ACTIONS = {
     "open_project", "review_drafts", "view_risks", "view_resources", "schedule",
+}
+
+# The assistant advises; it never executes. These patterns catch a model that forgets that rule
+# so the reply is corrected deterministically instead of reaching the PM as a false claim.
+_EXECUTION_CLAIM = re.compile(
+    r"\bI(?:'ve| have)?(?: already| now| just)? "
+    r"(?:created|updated|moved|reassigned|assigned|approved|rejected|deleted|changed|"
+    r"rescheduled|applied|scheduled|completed|marked|recorded|sent)\b"
+    r"|\bI(?:'m| am) (?:creating|updating|moving|assigning|approving|applying)\b",
+    re.IGNORECASE,
+)
+_EXECUTION_CLAIM_AR = re.compile(
+    r"(?:قمت|عملت|حدثت|نقلت|عيّنت|عينت|وافقت|رفضت|حذفت|غيّرت|غيرت|طبّقت|طبقت|"
+    r"جدولت|سجلت)(?!ش)"
+)
+_ADVISORY_CORRECTION = {
+    "en": ("Correction: I only advise — I cannot change the plan. "
+           "Every change still needs a change draft and your approval."),
+    "ar": ("تصحيح: أنا مستشار فقط — لا أعدّل الخطة. "
+           "أي تغيير يحتاج مسودة تغيير وموافقتك."),
 }
 
 # Project tabs an evidence reference may deep-link to (same set the Decision center uses).
@@ -522,7 +543,8 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
     }
     system_prompt = _PROMPT_PATH.read_text(encoding="utf-8")
     last_user = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
-    if _has_arabic(last_user):
+    last_user_arabic = _has_arabic(last_user)
+    if last_user_arabic:
         # deterministic language hint: a short Arabic question must not drift into English
         system_prompt += ("\n\nThe PM's latest message is in Arabic. Reply in Arabic, "
                           "including option titles, details and trade-offs.\n")
@@ -560,8 +582,10 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         title = o.title.strip()
         detail = o.detail.strip()
         key = title.casefold()
-        if not title or not detail or key in seen_titles:
+        if not title or not detail or not o.tradeoff.strip() or key in seen_titles:
             continue
+        if _EXECUTION_CLAIM.search(f"{title} {detail}") or _EXECUTION_CLAIM_AR.search(f"{title} {detail}"):
+            continue  # an option that claims execution is not advice; drop it
         seen_titles.add(key)
         evidence = []
         for e in o.evidence:
@@ -598,10 +622,15 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         entity_type="portfolio",
         entity_id=None,
         after={"run_id": run.run_id, "prompt_version": ASSISTANT_PROMPT_VERSION,
-               "suggestions": len(suggestions), "options": len(options)},
+               "suggestions": len(suggestions), "options": len(options),
+               "claims_guard": _EXECUTION_CLAIM.search(parsed.reply) is not None
+               or bool(_EXECUTION_CLAIM_AR.search(parsed.reply))},
     )
+    reply = parsed.reply
+    if _EXECUTION_CLAIM.search(reply) or _EXECUTION_CLAIM_AR.search(reply):
+        reply = f"{reply}\n\n{_ADVISORY_CORRECTION['ar' if last_user_arabic else 'en']}"
     return {
-        "reply": parsed.reply,
+        "reply": reply,
         "options": options,
         "suggestions": suggestions,
         "run_id": run.run_id,

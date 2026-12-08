@@ -32,7 +32,10 @@ class PortfolioChatInput(BaseModel):
 class ChatSuggestion(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(min_length=1, max_length=160)
+    # Provider-side structured-output validation happens before our sanitiser, so these
+    # generation bounds are deliberately roomy. The product limits are enforced in
+    # app.services.portfolio; a slightly over-long answer is trimmed, never a 502.
+    title: str = Field(min_length=1, max_length=400)
     action: str = Field(min_length=1, max_length=40)
     project_id: int | None = None
 
@@ -42,7 +45,7 @@ class ChatEvidence(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    label: str = Field(min_length=1, max_length=160)
+    label: str = Field(min_length=1, max_length=400)
     project_id: int | None = None
     tab: str = Field(default="overview", max_length=20)
 
@@ -52,18 +55,18 @@ class ChatOption(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(min_length=1, max_length=100)
-    detail: str = Field(min_length=1, max_length=800)
-    tradeoff: str = Field(default="", max_length=500)
+    title: str = Field(min_length=1, max_length=400)
+    detail: str = Field(min_length=1, max_length=2000)
+    tradeoff: str = Field(default="", max_length=1200)
     recommended: bool = False
-    assumptions: list[str] = Field(default_factory=list, max_length=3)
-    changes_if: str = Field(default="", max_length=400)
-    evidence: list[ChatEvidence] = Field(default_factory=list, max_length=4)
+    assumptions: list[str] = Field(default_factory=list, max_length=8)
+    changes_if: str = Field(default="", max_length=800)
+    evidence: list[ChatEvidence] = Field(default_factory=list, max_length=12)
 
 
 class PortfolioChatOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    reply: str = Field(min_length=1, max_length=4000)
-    options: list[ChatOption] = Field(default_factory=list, max_length=4)
-    suggestions: list[ChatSuggestion] = Field(default_factory=list, max_length=5)
+    reply: str = Field(min_length=1, max_length=8000)
+    options: list[ChatOption] = Field(default_factory=list, max_length=8)
+    suggestions: list[ChatSuggestion] = Field(default_factory=list, max_length=12)

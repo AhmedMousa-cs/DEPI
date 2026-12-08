@@ -65,9 +65,30 @@ _ADVISORY_CORRECTION = {
 
 # Project tabs an evidence reference may deep-link to (same set the Decision center uses).
 ALLOWED_EVIDENCE_TABS = {
-    "overview", "sources", "team", "updates", "scope", "schedule",
-    "planreview", "changes", "decisions",
+    "overview", "sources", "team", "updates", "scope", "plan", "schedule",
+    "planreview", "changes", "decisions", "knowledge",
 }
+# The model often cites "risks"; the project screen shows Agent 4's risks in Plan review.
+EVIDENCE_TAB_ALIASES = {"risks": "planreview", "risk": "planreview", "plan_review": "planreview"}
+
+# Product limits. The generation schema is deliberately roomier because the provider
+# validates it before any Python runs; these values are applied by the sanitiser.
+REPLY_MAX = 4000
+OPTION_TITLE_MAX = 100
+OPTION_DETAIL_MAX = 800
+OPTION_TRADEOFF_MAX = 500
+OPTION_CHANGES_MAX = 400
+ASSUMPTION_MAX = 160
+EVIDENCE_LABEL_MAX = 160
+SUGGESTION_TITLE_MAX = 160
+
+
+def _clip(text: str, limit: int) -> str:
+    """Trim model text to the product limit instead of failing the whole turn."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return text[: max(1, limit - 1)].rstrip() + "…"
 
 
 def _accessible_projects(db: Session, user) -> list[Project]:
@@ -567,11 +588,13 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
     visible = {p.id for p in _accessible_projects(db, user)}
     suggestions = []
     for s in parsed.suggestions:
-        if s.action not in ALLOWED_ACTIONS:
+        title = s.title.strip()
+        if not title or s.action not in ALLOWED_ACTIONS:
             continue
         if s.project_id is not None and s.project_id not in visible:
             continue
-        suggestions.append({"title": s.title, "action": s.action, "project_id": s.project_id})
+        suggestions.append({"title": _clip(title, SUGGESTION_TITLE_MAX),
+                            "action": s.action, "project_id": s.project_id})
     suggestions = suggestions[:3]
 
     # options are advisory text only; cap them and drop blanks/duplicates so the UI stays calm
@@ -579,8 +602,8 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
     seen_titles = set()
     recommended_seen = False
     for o in parsed.options:
-        title = o.title.strip()
-        detail = o.detail.strip()
+        title = _clip(o.title, OPTION_TITLE_MAX)
+        detail = _clip(o.detail, OPTION_DETAIL_MAX)
         key = title.casefold()
         if not title or not detail or not o.tradeoff.strip() or key in seen_titles:
             continue
@@ -595,9 +618,11 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
             if e.project_id is not None and e.project_id not in visible:
                 continue
             tab = (e.tab or "overview").strip().lower()
+            tab = EVIDENCE_TAB_ALIASES.get(tab, tab)
             if tab not in ALLOWED_EVIDENCE_TABS:
                 tab = "overview"
-            evidence.append({"label": label, "project_id": e.project_id, "tab": tab})
+            evidence.append({"label": _clip(label, EVIDENCE_LABEL_MAX),
+                             "project_id": e.project_id, "tab": tab})
             if len(evidence) == 4:
                 break
         recommended = bool(o.recommended) and not recommended_seen
@@ -606,15 +631,17 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         options.append({
             "title": title,
             "detail": detail,
-            "tradeoff": o.tradeoff.strip(),
+            "tradeoff": _clip(o.tradeoff, OPTION_TRADEOFF_MAX),
             "recommended": recommended,
-            "assumptions": [a.strip() for a in o.assumptions if a.strip()][:3],
-            "changes_if": o.changes_if.strip(),
+            "assumptions": [_clip(a, ASSUMPTION_MAX) for a in o.assumptions if a.strip()][:3],
+            "changes_if": _clip(o.changes_if, OPTION_CHANGES_MAX),
             "evidence": evidence,
         })
         if len(options) == 3:
             break
 
+    claims_detected = (_EXECUTION_CLAIM.search(parsed.reply) is not None
+                       or bool(_EXECUTION_CLAIM_AR.search(parsed.reply)))
     write_audit(
         db,
         actor=user.email,
@@ -623,11 +650,10 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         entity_id=None,
         after={"run_id": run.run_id, "prompt_version": ASSISTANT_PROMPT_VERSION,
                "suggestions": len(suggestions), "options": len(options),
-               "claims_guard": _EXECUTION_CLAIM.search(parsed.reply) is not None
-               or bool(_EXECUTION_CLAIM_AR.search(parsed.reply))},
+               "claims_guard": claims_detected},
     )
-    reply = parsed.reply
-    if _EXECUTION_CLAIM.search(reply) or _EXECUTION_CLAIM_AR.search(reply):
+    reply = _clip(parsed.reply, REPLY_MAX)
+    if claims_detected:
         reply = f"{reply}\n\n{_ADVISORY_CORRECTION['ar' if last_user_arabic else 'en']}"
     return {
         "reply": reply,

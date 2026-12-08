@@ -41,9 +41,9 @@ def _chat(monkeypatch, output: PortfolioChatOutput, messages=None):
 def test_options_are_capped_at_three_and_every_option_keeps_a_trade_off(monkeypatch):
     make_project(pm_headers(), name="Shape project")
     output = PortfolioChatOutput(
-        reply="Four options came back.",
+        reply="Six options came back.",
         options=[{"title": f"Option {i}", "detail": "Concrete advice.",
-                  "tradeoff": f"Cost {i}"} for i in range(4)],
+                  "tradeoff": f"Cost {i}"} for i in range(6)],
     )
     r = _chat(monkeypatch, output)
     assert r.status_code == 200, r.text
@@ -101,11 +101,15 @@ def test_evidence_and_suggestions_only_point_at_real_projects(monkeypatch):
                 {"label": "Ghost fact", "project_id": ghost, "tab": "scope"},
                 {"label": "Bad tab fact", "project_id": None, "tab": "drop_tables"},
                 {"label": "   ", "project_id": None, "tab": "team"},
+                {"label": "Capacity", "project_id": None, "tab": "team"},
+                {"label": "Risk register", "project_id": pid, "tab": "risks"},
+                {"label": "Decision log", "project_id": None, "tab": "decisions"},
             ],
         }],
         suggestions=[
             {"title": "Open it", "action": "open_project", "project_id": pid},
             {"title": "Review drafts", "action": "review_drafts"},
+            {"title": "View risks", "action": "view_risks"},
             {"title": "Approve everything", "action": "approve_project", "project_id": pid},
             {"title": "Delete it", "action": "delete_project", "project_id": pid},
             {"title": "Open ghost", "action": "open_project", "project_id": ghost},
@@ -116,16 +120,43 @@ def test_evidence_and_suggestions_only_point_at_real_projects(monkeypatch):
     assert evidence == [
         {"label": "Real fact", "project_id": pid, "tab": "scope"},
         {"label": "Bad tab fact", "project_id": None, "tab": "overview"},
+        {"label": "Capacity", "project_id": None, "tab": "team"},
+        {"label": "Risk register", "project_id": pid, "tab": "planreview"},
     ]
     assert len(evidence) <= 4
     assert all(e["project_id"] in (None, pid) for e in evidence)
     assert all(e["tab"] in ALLOWED_EVIDENCE_TABS for e in evidence)
 
-    assert [s["title"] for s in body["suggestions"]] == ["Open it", "Review drafts"]
+    assert [s["title"] for s in body["suggestions"]] == ["Open it", "Review drafts", "View risks"]
     assert all(s["action"] in ALLOWED_ACTIONS for s in body["suggestions"])
     assert ALLOWED_ACTIONS.isdisjoint(
         {"approve_project", "delete_project", "drop_database", "assign_task", "apply_change"}
     )
+
+
+def test_generation_schema_is_roomy_but_product_text_limits_are_applied(monkeypatch):
+    make_project(pm_headers(), name="Long text project")
+    output = PortfolioChatOutput(
+        reply="R" * 5000,
+        options=[{
+            "title": "T" * 250,
+            "detail": "D" * 1500,
+            "tradeoff": "C" * 900,
+            "assumptions": [f"A{i}" + "x" * 200 for i in range(5)],
+            "changes_if": "F" * 700,
+            "evidence": [{"label": "L" * 300, "project_id": None, "tab": "team"}],
+        }],
+    )
+    body = _chat(monkeypatch, output).json()
+    option = body["options"][0]
+    assert len(option["title"]) == 100 and option["title"].endswith("…")
+    assert len(option["detail"]) == 800 and option["detail"].endswith("…")
+    assert len(option["tradeoff"]) == 500
+    assert len(option["assumptions"]) == 3
+    assert all(len(a) == 160 for a in option["assumptions"])
+    assert len(option["changes_if"]) == 400
+    assert len(option["evidence"][0]["label"]) == 160
+    assert len(body["reply"]) == 4000 and body["reply"].endswith("…")
 
 
 def test_execution_claims_are_corrected_and_never_shipped_as_advice(monkeypatch):

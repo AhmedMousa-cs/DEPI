@@ -405,6 +405,9 @@ li { margin-bottom: 4px; }
 button.pf-evidence { cursor: pointer; font: inherit; font-size: 11px; }
 button.pf-evidence:hover { border-color: var(--accent); color: var(--accent-dark); }
 .pf-option .btn { font-size: 11.5px; padding: 4px 10px; }
+.pf-option-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.pf-msg-tools { display: flex; gap: 6px; opacity: .75; }
+.pf-msg-tools:hover { opacity: 1; }
 
 .pf-input-row { display: flex; gap: 8px; margin-top: 16px; }
 .pf-input-row input { flex: 1; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; font: inherit; background: var(--surface); color: var(--ink); }
@@ -443,6 +446,7 @@ button.pf-evidence:hover { border-color: var(--accent); color: var(--accent-dark
 .pf-panel-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, var(--accent-tint), var(--surface)); }
 .pf-panel-head b { display: block; font-size: 14px; }
 .pf-panel-head small { color: var(--ink-soft); font-size: 11.5px; }
+.pf-panel-tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 .pf-chat-scroll { display: flex; flex-direction: column; gap: 6px; padding: 16px; height: 420px; overflow-y: auto; background: var(--bg); }
 
 .pf-typing span { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-soft); margin-right: 4px; animation: pfblink 1.2s infinite; }
@@ -606,6 +610,9 @@ button.pf-evidence:hover { border-color: var(--accent); color: var(--accent-dark
 
 /* ===== Decision center ===== */
 .dc-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.dc-pending { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; border: 1px solid var(--accent); background: var(--accent-tint); border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-size: 13px; }
+.dc-pending .subtle { margin: 2px 0 6px; }
+.dc-pending-text { margin: 0; white-space: pre-wrap; font-size: 12px; color: var(--ink-soft); }
 .dc-head h2 { margin: 2px 0 4px; font-size: 19px; }
 .dc-head p { max-width: 760px; }
 .dc-count { flex-shrink: 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 12px; font-weight: 600; }

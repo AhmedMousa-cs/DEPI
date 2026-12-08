@@ -115,6 +115,16 @@ const AR = {
   "I could not answer just now: ": "مقدرتش أجاوب دلوقتي: ",
   "I could not reach the server. Check that the API is running, then try again.": "مقدرتش أوصل للسيرفر. اتأكد إن الـ API شغال وجرّب تاني.",
   "Try again": "جرّب تاني",
+  "Record a decision": "سجّل القرار",
+  "Note ready in the Decision center. Open the matching recommendation — you still record the decision.": "الملاحظة جاهزة في مركز القرارات. افتح التوصية المطابقة — وأنت اللي بتسجل القرار.",
+  "Assistant note is ready": "ملاحظة المساعد جاهزة",
+  "It is prefilled on the matching recommendation below. You still choose the disposition.": "متعبّية تلقائيًا في التوصية المطابقة تحت. وأنت اللي بتختار القرار.",
+  "Clear note": "امسح الملاحظة",
+  "Copy": "نسخ",
+  "Copied to the clipboard.": "تم النسخ.",
+  "Copy failed — select the text manually.": "النسخ فشل — حدد النص يدويًا.",
+  "Export": "تصدير",
+  "New chat": "محادثة جديدة",
   "The AI assistant is available to the Project Manager.": "المساعد الذكي متاح لمدير المشروع.",
   "Plan review": "مراجعة الخطة",
   "Refresh": "تحديث",
@@ -750,9 +760,72 @@ function topbar() {
 function noticeHtml(n) { return `<div class="callout ${n.type === "ok" ? "" : "warning"}" style="white-space:pre-wrap">${esc(n.text)}</div>`; }
 
 /* ---------- M7 PM command center ---------- */
+const PF_STORE = "nexus-pf-chat";
+function pfStoredChat() {
+  try {
+    const raw = sessionStorage.getItem(PF_STORE);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && Array.isArray(data.chat) ? data : null;
+  } catch { return null; }
+}
+function pfPersist() {
+  if (!state.pf) return;
+  try {
+    sessionStorage.setItem(PF_STORE, JSON.stringify({ chat: state.pf.chat.slice(-40), pendingNote: state.pf.pendingNote || null }));
+  } catch { /* storage blocked: the conversation still works in memory */ }
+}
 function pfState() {
-  if (!state.pf) state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, recommendationsGeneratedAt: null, decisionHistory: null, chat: [], busy: false, decisionSeverity: "all", decisionProject: "all" };
+  if (!state.pf) {
+    const saved = pfStoredChat();
+    state.pf = { tab: "projects", overview: null, resources: null, risks: null, recommendations: null, recommendationsGeneratedAt: null, decisionHistory: null, chat: saved ? saved.chat : [], pendingNote: saved ? saved.pendingNote : null, busy: false, decisionSeverity: "all", decisionProject: "all" };
+  }
   return state.pf;
+}
+
+/* Starters read the live snapshot so the first question is about this portfolio, not a sample. */
+function pfStarters() {
+  const pf = pfState();
+  const summary = pf.overview?.summary || {};
+  const projects = pf.overview?.projects || [];
+  const red = Number(summary.red || 0);
+  const overdue = projects.reduce((total, p) => total + Number(p.overdue_tasks || 0), 0);
+  const ar = state.lang === "ar";
+  const list = [];
+  if (red > 0) list.push(ar ? `${red} ${red === 1 ? "مشروع حرج" : "مشاريع حرجة"} — قارن الخيارات المتاحة` : `${red} critical project${red === 1 ? "" : "s"} — compare the options`);
+  if (overdue > 0) list.push(ar ? `${overdue} مهمة متأخرة — إيه أول خطوة؟` : `${overdue} overdue task${overdue === 1 ? "" : "s"} — what is the first step?`);
+  list.push(ar ? "إيه اللي محتاج انتباهي أكتر النهاردة؟" : "What needs my attention most today?");
+  if (list.length < 3) list.push(ar ? "مين محمّل زيادة دلوقتي، وليه؟" : "Who is overloaded right now, and why?");
+  return list.slice(0, 4);
+}
+
+function pfOptionNote(opt) {
+  const lines = [
+    `Assistant advice: ${opt.title}`,
+    opt.detail ? `Why: ${opt.detail}` : "",
+    opt.tradeoff ? `Trade-off: ${opt.tradeoff}` : "",
+    (opt.assumptions || []).length ? `Assumes: ${opt.assumptions.join("; ")}` : "",
+    opt.changes_if ? `Changes my mind if: ${opt.changes_if}` : "",
+    `Source: NEXUS assistant, ${new Date().toISOString().slice(0, 10)}`,
+  ];
+  return lines.filter(Boolean).join("\n").slice(0, 1500);
+}
+function pfMessageMarkdown(m) {
+  const lines = [m.content];
+  (m.options || []).forEach((o, i) => {
+    lines.push("", `**${i + 1}. ${o.title}**${o.recommended ? " (recommended)" : ""}`, o.detail);
+    if (o.tradeoff) lines.push(`- Trade-off: ${o.tradeoff}`);
+    if ((o.assumptions || []).length) lines.push(`- Assumes: ${o.assumptions.join("; ")}`);
+    if (o.changes_if) lines.push(`- Changes my mind if: ${o.changes_if}`);
+    if ((o.evidence || []).length) lines.push(`- Evidence: ${o.evidence.map(e => e.project_id != null ? `${e.label} (project ${e.project_id} · ${e.tab})` : e.label).join("; ")}`);
+  });
+  return lines.join("\n");
+}
+function pfTranscript() {
+  const pf = pfState();
+  const lines = ["# NEXUS assistant transcript", "", `Exported ${new Date().toISOString()}`, ""];
+  pf.chat.forEach(m => lines.push(m.role === "user" ? "## PM" : "## NEXUS Assistant", "", pfMessageMarkdown(m), ""));
+  return lines.join("\n");
 }
 
 async function loadPf() {
@@ -847,18 +920,14 @@ function pfAssistant() {
     const evidence = (o.evidence || []).length ? `<div class="pf-evidence-row">${o.evidence.map(e => e.project_id != null ? `<button class="pf-evidence" data-action="pf-evidence" data-project="${e.project_id}" data-tab="${esc(e.tab)}">🔎 ${esc(e.label)}</button>` : `<span class="pf-evidence">${esc(e.label)}</span>`).join("")}</div>` : "";
     const assumptions = (o.assumptions || []).length ? `<div class="pf-option-assume"><b>${t("Assumes")}:</b> ${o.assumptions.map(esc).join(" · ")}</div>` : "";
     const changes = o.changes_if ? `<div class="pf-option-flip"><b>${t("Changes my mind if")}:</b> ${esc(o.changes_if)}</div>` : "";
-    return `<div class="pf-option${o.recommended ? " recommended" : ""}"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b>${o.recommended ? `<span class="pf-option-badge">${t("Recommended")}</span>` : ""}</div><p dir="auto">${esc(o.detail)}</p>${assumptions}${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}${changes}${evidence}<button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button></div>`;
+    return `<div class="pf-option${o.recommended ? " recommended" : ""}"><div class="pf-option-head"><span class="pf-option-index">${j + 1}</span><b>${esc(o.title)}</b>${o.recommended ? `<span class="pf-option-badge">${t("Recommended")}</span>` : ""}</div><p dir="auto">${esc(o.detail)}</p>${assumptions}${o.tradeoff ? `<small dir="auto"><b>${t("Trade-off")}:</b> ${esc(o.tradeoff)}</small>` : ""}${changes}${evidence}<div class="pf-option-actions"><button class="btn btn-secondary btn-small" data-action="pf-option" data-msg="${i}" data-i="${j}">${t("Discuss this option")} →</button><button class="btn btn-primary btn-small" data-action="pf-record" data-msg="${i}" data-i="${j}">📌 ${t("Record a decision")}</button></div></div>`;
   }).join("")}</div>` : "";
-  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.failed ? `<button class="btn btn-secondary btn-small" data-action="pf-retry" data-msg="${i}">↻ ${t("Try again")}</button>` : ""}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}</div></div>`).join("");
-  const starters = [
-    "What needs my attention most today?",
-    "Who is overloaded right now, and why?",
-    "Give me options for the biggest schedule risk",
-    "Should I move work between people? Compare the trade-offs",
-  ];
-  const hello = pf.chat.length ? "" : `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div style="max-width:78%;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="pf-bubble">${t("I read your live portfolio — projects, people, resources and risks. Describe the problem, or ask me to compare options:")}</div><div class="pf-suggest">${starters.map(q => `<button class="btn btn-secondary btn-small" data-action="pf-starter" data-text="${esc(q)}">${esc(t(q))}</button>`).join("")}</div></div></div>`;
+  const bubbles = pf.chat.map((m, i) => `<div class="pf-msg ${m.role}">${m.role === "assistant" ? `<div class="pf-avatar bot">✦</div>` : ""}<div style="max-width:78%;display:flex;flex-direction:column;gap:6px;align-items:${m.role === "user" ? "flex-end" : "flex-start"}"><div class="pf-bubble" dir="auto">${m.role === "assistant" ? pfRich(m.content) : esc(m.content)}</div>${options(m, i)}${m.failed ? `<button class="btn btn-secondary btn-small" data-action="pf-retry" data-msg="${i}">↻ ${t("Try again")}</button>` : ""}${m.suggestions && m.suggestions.length ? `<div class="pf-suggest">${m.suggestions.map((sp, j) => `<button class="btn btn-secondary btn-small" data-action="pf-suggest" data-msg="${i}" data-i="${j}">→ ${esc(sp.title)}</button>`).join("")}</div>` : ""}${m.role === "assistant" && !m.failed ? `<div class="pf-msg-tools"><button class="btn btn-quiet btn-small" data-action="pf-copy" data-msg="${i}">⧉ ${t("Copy")}</button></div>` : ""}</div></div>`).join("");
+  const starters = pfStarters();
+  const hello = pf.chat.length ? "" : `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div style="max-width:78%;display:flex;flex-direction:column;gap:8px;align-items:flex-start"><div class="pf-bubble">${t("I read your live portfolio — projects, people, resources and risks. Describe the problem, or ask me to compare options:")}</div><div class="pf-suggest">${starters.map(q => `<button class="btn btn-secondary btn-small" data-action="pf-starter" data-text="${esc(q)}">${esc(q)}</button>`).join("")}</div></div></div>`;
   const typing = pf.busy ? `<div class="pf-msg assistant"><div class="pf-avatar bot">✦</div><div class="pf-bubble pf-typing"><span></span><span></span><span></span></div></div>` : "";
-  return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>${t("NEXUS Assistant")}</b><small>${t("Advisory only · answers from the live snapshot · you record every decision")}</small></div></div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="${t("Describe a problem, or ask for options…")}" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>${t("Send")}</button></div></div>`;
+  const tools = `<div class="pf-panel-tools"><button class="btn btn-quiet btn-small" data-action="pf-export">⭳ ${t("Export")}</button><button class="btn btn-quiet btn-small" data-action="pf-new">＋ ${t("New chat")}</button></div>`;
+  return `<div class="pf-panel"><div class="pf-panel-head">${pfMonogram("NEXUS Assistant", "bot")}<div><b>${t("NEXUS Assistant")}</b><small>${t("Advisory only · answers from the live snapshot · you record every decision")}</small></div>${tools}</div><div class="pf-chat-scroll">${hello}${bubbles}${typing}</div><div class="pf-input-row"><input id="pf-input" placeholder="${t("Describe a problem, or ask for options…")}" ${pf.busy ? "disabled" : ""} onkeydown="if(event.key==='Enter'){event.preventDefault();this.closest('.content').querySelector('[data-action=pf-send]').click();}"><button class="btn btn-primary" data-action="pf-send" ${pf.busy ? "disabled" : ""}>${t("Send")}</button></div></div>`;
 }
 
 async function pfSend(text) {
@@ -878,7 +947,7 @@ async function pfSend(text) {
         ? t("I could not reach the server. Check that the API is running, then try again.")
         : t("I could not answer just now: ") + e.message });
   }
-  pf.busy = false; render();
+  pf.busy = false; pfPersist(); render();
   const el = document.getElementById("pf-input"); if (el) el.focus();
   pfScrollChat();
 }
@@ -1015,6 +1084,9 @@ function pfDecisionCard(r, index) {
   const changeTask = raw.task_id || "";
   const aging = pfDecisionAging(r);
   const source = pfDecisionSource(r);
+  const pendingState = pfState().pendingNote;
+  const pendingIds = pendingState && Array.isArray(pendingState.project_ids) ? pendingState.project_ids : [];
+  const pendingNote = pendingState && (!pendingIds.length || pendingIds.includes(r.project_id)) ? pendingState.text : "";
   return `<section class="dc-card sev-${severity}" data-index="${index}">
     <div class="dc-card-head">
       <span class="dc-severity ${severity}"><i></i>${severity}</span>
@@ -1037,7 +1109,7 @@ function pfDecisionCard(r, index) {
     <details class="dc-raw"><summary>${t("Raw evidence (JSON)")}</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>
     <div class="dc-decision">
       <label class="dc-note-label" for="dc-note-${index}">${t("PM note")} <span class="subtle">${t("Stored with the decision")}</span></label>
-      <textarea id="dc-note-${index}" class="dc-note" data-role="decision-note" rows="2" placeholder="${esc(t("Add context, constraints or the reason for your decision…"))}"></textarea>
+      <textarea id="dc-note-${index}" class="dc-note" data-role="decision-note" rows="2" placeholder="${esc(t("Add context, constraints or the reason for your decision…"))}">${esc(pendingNote)}</textarea>
       <div class="dc-actions">${PF_DISPOSITIONS.map(d => `<button type="button" class="dc-action ${d.tone}" data-action="supervisor-decision" data-index="${index}" data-decision="${d.key}"><b>${esc(t(d.label))}</b><small>${esc(t(d.hint))}</small></button>`).join("")}</div>
       <details class="dc-change">
         <summary>${t("Optional: propose a task change after approval")}</summary>
@@ -1121,7 +1193,8 @@ function pfDecisions() {
   const projectCount = new Set(all.map(r => r.project_id)).size;
   const summary = `<div class="pf-chips">${pfChip(all.length, t("Open recommendations"), "")}${pfChip(counts.high || 0, t("High severity"), counts.high ? "bad" : "ok")}${pfChip(counts.medium || 0, t("Medium severity"), counts.medium ? "warn" : "")}${pfChip(counts.low || 0, t("Low severity"), counts.low ? "ok" : "")}${pfChip(projectCount, t("Projects affected"), "")}</div>`;
   const empty = `<div class="empty"><div class="empty-icon">⌕</div><h3>${t("No recommendations match these filters")}</h3><p>${t("Change the severity or project filter to see the other recommendations.")}</p></div>`;
-  return `<div class="dc-head"><div><div class="eyebrow">${t("PM decision center")}</div><h2>${t("Portfolio recommendations")}</h2><p class="subtle">${t("Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.")}</p></div><div class="dc-head-side">${asOf}<span class="dc-count">Showing ${filtered.length} of ${all.length}</span></div></div>${summary}${pfDecisionFilters(all)}${filtered.length ? `<div class="dc-list">${sorted.map(r => pfDecisionCard(r, all.indexOf(r))).join("")}</div>` : empty}${pfDecisionHistory()}`;
+  const pendingBanner = pf.pendingNote ? `<div class="dc-pending"><div><b>${t("Assistant note is ready")}</b><p class="subtle">${t("It is prefilled on the matching recommendation below. You still choose the disposition.")}</p><p class="dc-pending-text">${esc(pf.pendingNote.text).replaceAll("\n", "<br>")}</p></div><button type="button" class="btn btn-quiet btn-small" data-action="pf-clear-note">${t("Clear note")}</button></div>` : "";
+  return `<div class="dc-head"><div><div class="eyebrow">${t("PM decision center")}</div><h2>${t("Portfolio recommendations")}</h2><p class="subtle">${t("Each card is a deterministic alert. Read the evidence, add a note, then record one disposition. Nothing is applied automatically.")}</p></div><div class="dc-head-side">${asOf}<span class="dc-count">Showing ${filtered.length} of ${all.length}</span></div></div>${summary}${pendingBanner}${pfDecisionFilters(all)}${filtered.length ? `<div class="dc-list">${sorted.map(r => pfDecisionCard(r, all.indexOf(r))).join("")}</div>` : empty}${pfDecisionHistory()}`;
 }
 
 function pfScrollChat() {
@@ -1613,6 +1686,8 @@ const actions = {
       pf.recommendations = null;
       pf.recommendationsGeneratedAt = null;
       pf.decisionHistory = null;
+      pf.pendingNote = null;
+      pfPersist();
       state.notice = changeWarning
         ? { type: "warning", text: changeWarning }
         : { type: "ok", text: changeCreated ? "PM decision recorded and a change draft was created." : "PM decision recorded." };
@@ -1633,6 +1708,58 @@ const actions = {
     return pfSend(state.lang === "ar"
       ? `خلينا نتعمق في الخيار "${opt.title}": إيه اللي أحتاج أتأكد منه قبل ما أختاره، وإيه أول خطوة عملية؟`
       : `Let's go deeper on "${opt.title}": what should I verify before choosing it, and what is the first concrete step?`);
+  },
+  "pf-record": t => {
+    const pf = pfState();
+    const msg = pf.chat[Number(t.dataset.msg)];
+    const opt = msg && msg.options && msg.options[Number(t.dataset.i)];
+    if (!opt || !isPM()) return;
+    const ids = [...new Set((opt.evidence || []).map(e => e.project_id).filter(id => id != null))];
+    pf.pendingNote = { text: pfOptionNote(opt), project_ids: ids };
+    pfPersist();
+    pf.tab = "decisions";
+    pf.recommendations = null;
+    pf.recommendationsGeneratedAt = null;
+    pf.decisionHistory = null;
+    state.notice = { type: "ok", text: t("Note ready in the Decision center. Open the matching recommendation — you still record the decision.") };
+    render();
+    loadPf();
+  },
+  "pf-copy": async t => {
+    const pf = pfState();
+    const m = pf.chat[Number(t.dataset.msg)];
+    if (!m) return;
+    try {
+      await navigator.clipboard.writeText(pfMessageMarkdown(m));
+      state.notice = { type: "ok", text: t("Copied to the clipboard.") };
+    } catch {
+      state.notice = { type: "warning", text: t("Copy failed — select the text manually.") };
+    }
+    render();
+  },
+  "pf-export": () => {
+    const blob = new Blob([pfTranscript()], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `nexus-assistant-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  "pf-new": () => {
+    const pf = pfState();
+    pf.chat = [];
+    pf.pendingNote = null;
+    pfPersist();
+    render();
+  },
+  "pf-clear-note": () => {
+    const pf = pfState();
+    pf.pendingNote = null;
+    pfPersist();
+    render();
   },
   "pf-evidence": t => {
     const pid = Number(t.dataset.project);

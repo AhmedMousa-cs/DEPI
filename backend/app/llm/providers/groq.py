@@ -2,10 +2,37 @@
 import copy
 import json
 import os
+import re
 
 from app.config import settings
 from app.llm.contracts import LLMUsage, ModelResponse
 from app.llm.errors import LLMConfigurationError, LLMProviderError
+
+
+_RETRYABLE_HTTP = {408, 409, 425, 429, 500, 502, 503, 504}
+_CODE_RE = re.compile(r"['\"]code['\"]\s*:\s*['\"]([A-Za-z0-9_]+)['\"]")
+
+
+def _classify_provider_error(exc: Exception) -> tuple[str | None, bool]:
+    """Return (provider code, retryable) for a failed Groq call.
+
+    Groq rejects a model that emits syntactically invalid JSON with a 400 whose
+    body carries ``json_validate_failed``. That is a generation hiccup, not a bad
+    request, so it is worth re-prompting. Auth/validation errors are not.
+    """
+    text = f"{exc} {getattr(exc, 'body', '') or ''}"
+    match = _CODE_RE.search(text)
+    code = match.group(1) if match else None
+    if "json_validate_failed" in text or "Failed to generate JSON" in text:
+        return "json_validate_failed", True
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int) and status in _RETRYABLE_HTTP:
+        return code or f"http_{status}", True
+    if type(exc).__name__ in {
+        "APIConnectionError", "APITimeoutError", "RateLimitError", "InternalServerError",
+    }:
+        return code or type(exc).__name__, True
+    return code, False
 
 
 def _prepare_strict_schema(response_schema: dict) -> dict:
@@ -127,4 +154,7 @@ class GroqProvider:
                 refusal=refusal,
             )
         except Exception as exc:
-            raise LLMProviderError(f"Groq API error: {exc}") from exc
+            code, retryable = _classify_provider_error(exc)
+            raise LLMProviderError(
+                f"Groq API error: {exc}", retryable=retryable, code=code
+            ) from exc

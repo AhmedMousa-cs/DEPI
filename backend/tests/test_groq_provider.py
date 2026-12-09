@@ -134,6 +134,66 @@ def test_api_error_is_wrapped_as_provider_error(monkeypatch):
         provider.invoke(messages=[{"role": "user", "content": "test"}])
 
 
+def test_json_validate_failure_is_marked_retryable(monkeypatch):
+    class BadRequest(Exception):
+        status_code = 400
+
+        def __str__(self):
+            return ("Error code: 400 - {'error': {'code': 'json_validate_failed', "
+                    "'message': 'Failed to generate JSON.'}}")
+
+    def fake_create(**kwargs):
+        raise BadRequest()
+
+    install_fake_groq(monkeypatch, fake_create)
+    provider = GroqProvider(model="openai/gpt-oss-20b", api_key="test-key")
+
+    with pytest.raises(LLMProviderError) as excinfo:
+        provider.invoke(messages=[{"role": "user", "content": "test"}])
+
+    assert excinfo.value.retryable is True
+    assert excinfo.value.code == "json_validate_failed"
+
+
+def test_auth_error_is_not_marked_retryable(monkeypatch):
+    class AuthError(Exception):
+        status_code = 401
+
+        def __str__(self):
+            return "Error code: 401 - invalid api key"
+
+    def fake_create(**kwargs):
+        raise AuthError()
+
+    install_fake_groq(monkeypatch, fake_create)
+    provider = GroqProvider(model="openai/gpt-oss-20b", api_key="test-key")
+
+    with pytest.raises(LLMProviderError) as excinfo:
+        provider.invoke(messages=[{"role": "user", "content": "test"}])
+
+    assert excinfo.value.retryable is False
+
+
+def test_server_error_is_marked_retryable(monkeypatch):
+    class Unavailable(Exception):
+        status_code = 503
+
+        def __str__(self):
+            return "Error code: 503 - service unavailable"
+
+    def fake_create(**kwargs):
+        raise Unavailable()
+
+    install_fake_groq(monkeypatch, fake_create)
+    provider = GroqProvider(model="openai/gpt-oss-20b", api_key="test-key")
+
+    with pytest.raises(LLMProviderError) as excinfo:
+        provider.invoke(messages=[{"role": "user", "content": "test"}])
+
+    assert excinfo.value.retryable is True
+    assert excinfo.value.code == "http_503"
+
+
 
 
 

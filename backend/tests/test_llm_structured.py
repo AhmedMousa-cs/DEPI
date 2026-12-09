@@ -2,7 +2,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.llm.contracts import LLMUsage, ModelResponse
-from app.llm.errors import LLMConfigurationError, StructuredValidationError
+from app.llm.errors import LLMConfigurationError, LLMProviderError, StructuredValidationError
 from app.llm.structured import structured_call
 
 
@@ -132,6 +132,84 @@ def test_provider_auth_error_is_not_retried_forever():
         )
 
     assert len(model.calls) == 1
+
+
+class FlakyProviderModel:
+    """Raises queued provider errors, then returns queued JSON responses."""
+
+    def __init__(self, errors, responses):
+        self.errors = list(errors)
+        self.responses = list(responses)
+        self.calls = []
+
+    def invoke(self, *, messages, response_schema=None, max_tokens=2000):
+        self.calls.append(list(messages))
+        if self.errors:
+            raise self.errors.pop(0)
+        return ModelResponse(
+            content=self.responses.pop(0),
+            usage=LLMUsage(input_tokens=10, output_tokens=5, total_tokens=15,
+                           estimated_cost_usd=0.0),
+            model="flaky-fake",
+        )
+
+
+def test_retryable_provider_error_is_retried_with_a_hint():
+    model = FlakyProviderModel(
+        [LLMProviderError("Groq API error: json_validate_failed",
+                          retryable=True, code="json_validate_failed")],
+        ['{"title": "Recovered", "confidence": 0.7}'],
+    )
+
+    res = structured_call(
+        model=model,
+        messages=[{"role": "user", "content": "extract"}],
+        schema=DemoExtraction,
+        max_attempts=3,
+    )
+
+    assert res.value.title == "Recovered"
+    assert res.attempts == 2
+    assert len(model.calls) == 2
+    # The retry carries a corrective user turn that names the JSON failure.
+    assert model.calls[1][-1]["role"] == "user"
+    assert "not valid JSON" in model.calls[1][-1]["content"]
+
+
+def test_non_retryable_provider_error_is_raised_without_retry():
+    model = FlakyProviderModel(
+        [LLMProviderError("Groq API error: invalid api key",
+                          retryable=False, code="invalid_api_key")],
+        [],
+    )
+
+    with pytest.raises(LLMProviderError):
+        structured_call(
+            model=model,
+            messages=[{"role": "user", "content": "extract"}],
+            schema=DemoExtraction,
+            max_attempts=3,
+        )
+
+    assert len(model.calls) == 1
+
+
+def test_retryable_provider_error_gives_up_after_max_attempts():
+    model = FlakyProviderModel(
+        [LLMProviderError("json_validate_failed", retryable=True, code="json_validate_failed")
+         for _ in range(3)],
+        [],
+    )
+
+    with pytest.raises(LLMProviderError):
+        structured_call(
+            model=model,
+            messages=[{"role": "user", "content": "extract"}],
+            schema=DemoExtraction,
+            max_attempts=3,
+        )
+
+    assert len(model.calls) == 3
 
 
 def test_schema_rejects_extra_fields():

@@ -16,6 +16,17 @@ log = logging.getLogger("nexus.llm")
 T = TypeVar("T", bound=BaseModel)
 
 
+def _retry_json_hint() -> str:
+    """Appended after a provider rejects invalid JSON, to steer the next attempt."""
+    return (
+        "Your previous response was rejected because it was not valid JSON. Reply with "
+        "ONE raw JSON object that matches the schema exactly — no markdown, no headings, "
+        "no commentary. Every field must be its own JSON property: never paste labels "
+        "such as 'Recommended:', 'Assumptions:' or 'Evidence:' inside the `detail` or "
+        "`reply` string values. Keep each `detail` to one or two sentences."
+    )
+
+
 def structured_call(
     *,
     model: ChatModel,
@@ -43,7 +54,16 @@ def structured_call(
                 response_schema=json_schema,
                 max_tokens=max_tokens,
             )
-        except (LLMConfigurationError, LLMProviderError):
+        except LLMConfigurationError:
+            raise
+        except LLMProviderError as exc:
+            if getattr(exc, "retryable", False) and attempt < max_attempts:
+                log.warning(
+                    "Retryable provider error on attempt %d/%d for %s: %s",
+                    attempt, max_attempts, schema.__name__, exc,
+                )
+                curr_messages.append({"role": "user", "content": _retry_json_hint()})
+                continue
             raise
         except Exception as exc:
             log.error("Provider invocation error on attempt %d: %s", attempt, exc)

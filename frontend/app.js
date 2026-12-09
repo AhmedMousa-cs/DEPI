@@ -1709,10 +1709,10 @@ const actions = {
       ? `خلينا نتعمق في الخيار "${opt.title}": إيه اللي أحتاج أتأكد منه قبل ما أختاره، وإيه أول خطوة عملية؟`
       : `Let's go deeper on "${opt.title}": what should I verify before choosing it, and what is the first concrete step?`);
   },
-  "pf-record": t => {
+  "pf-record": el => {
     const pf = pfState();
-    const msg = pf.chat[Number(t.dataset.msg)];
-    const opt = msg && msg.options && msg.options[Number(t.dataset.i)];
+    const msg = pf.chat[Number(el.dataset.msg)];
+    const opt = msg && msg.options && msg.options[Number(el.dataset.i)];
     if (!opt || !isPM()) return;
     const ids = [...new Set((opt.evidence || []).map(e => e.project_id).filter(id => id != null))];
     pf.pendingNote = { text: pfOptionNote(opt), project_ids: ids };
@@ -1725,9 +1725,9 @@ const actions = {
     render();
     loadPf();
   },
-  "pf-copy": async t => {
+  "pf-copy": async el => {
     const pf = pfState();
-    const m = pf.chat[Number(t.dataset.msg)];
+    const m = pf.chat[Number(el.dataset.msg)];
     if (!m) return;
     try {
       await navigator.clipboard.writeText(pfMessageMarkdown(m));

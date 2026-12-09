@@ -32,7 +32,7 @@ Services defined in `docker-compose.yml` (`docker compose config --services`):
 
 | Suite | Command | Result | Notes |
 |---|---|---|---|
-| Backend full suite | `docker compose run --rm -e RUN_TESTS_IN_DOCKER=1 api python -m pytest -q` | **815 passed**, 2 warnings (`4m 46s`) | Includes API, auth, security, performance (`EXPLAIN`), orchestrator, supervisor, assistant response-shape, and deterministic GraphRAG grounding tests |
+| Backend full suite | `docker compose run --rm -e RUN_TESTS_IN_DOCKER=1 api python -m pytest -q` | **821 passed**, 2 warnings (`4m 57s`) | Includes API, auth, security, performance (`EXPLAIN`), orchestrator, supervisor, assistant response-shape, and deterministic GraphRAG grounding tests |
 | Evals deterministic suite | `PYTHONPATH=backend python -m pytest evals/tests -q` | **56 passed** (`6.43s`) | Golden projects A/B/C, scheduling pipeline, Agent 1/4 tool correctness |
 | DeepEval GraphRAG grounding | `evals/test_deepeval_graphrag_grounding.py` | **Skipped** (requires `GROQ_API_KEY`) | `.env` currently has `GROQ_API_KEY` empty; opt-in LLM-as-judge check runs when `GROQ_API_KEY` is configured |
 

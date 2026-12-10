@@ -6,6 +6,17 @@
     return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
   }
 
+  // The module is mounted after render(), so translateDom() never sees it. Translate here.
+  function tr(s) {
+    return typeof t === "function" ? t(s) : s;
+  }
+
+  function when(value) {
+    if (!value) return "";
+    if (typeof fmtDateTime === "function") return fmtDateTime(value);
+    return String(value);
+  }
+
   async function apiCall(path, opts) {
     if (typeof apiFetch === "function") {
       const res = await apiFetch(path, opts);
@@ -24,99 +35,121 @@
     const headers = Object.assign({ "Content-Type": "application/json" }, (opts && opts.headers) || {});
     if (token) headers["Authorization"] = `Bearer ${token}`;
     const res = await fetch(base + path, Object.assign({}, opts, { headers }));
-    if (!res.ok) {
-      let errText = `HTTP ${res.status}`;
-      try {
-        const errJson = await res.json();
-        if (errJson.detail) errText += ": " + (typeof errJson.detail === "string" ? errJson.detail : JSON.stringify(errJson.detail));
-      } catch (_) {}
-      throw new Error(errText);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
+  }
+
+  const TYPE = {
+    progress: ["Progress", "blue", "progress"],
+    blocker_note: ["Blocker", "red", "blocker"],
+    blocker: ["Blocker", "red", "blocker"],
+    completion_claim: ["Completion claim", "green", "completion"],
+    general: ["General note", "", "general"],
+  };
+
+  const CATEGORY = {
+    blocker: "Blocker",
+    delay: "Delay",
+    scope_addition: "Scope addition",
+    risk: "Risk",
+  };
+
+  function typeInfo(raw) {
+    return TYPE[String(raw || "general").toLowerCase()] || [raw, "", "general"];
+  }
+
+  function chip(value, label, cls) {
+    return `<div class="pf-chip ${cls || ""}"><b>${escHtml(String(value))}</b><small>${escHtml(label)}</small></div>`;
+  }
+
+  function field(label, control, full) {
+    return `<div class="field${full ? " full" : ""}"><label>${escHtml(label)}</label>${control}</div>`;
   }
 
   function renderUpdatesModule(container, projectId) {
     if (!container || container.dataset.updatesLoaded === "true") return;
 
-    const card = document.createElement("section");
-    card.className = "card section-card updates-module-card";
-    card.style.marginTop = "16px";
-
-    card.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    const section = document.createElement("div");
+    section.className = "upd-page";
+    section.innerHTML = `
+      <div class="page-head">
         <div>
-          <h2 style="margin:0;">Execution Updates &amp; History</h2>
-          <p class="section-intro" style="margin:4px 0 0;">Report progress, completion claims, or blockers. Live plans only change after PM approval.</p>
+          <div class="eyebrow">${escHtml(tr("Project execution"))}</div>
+          <h1>${escHtml(tr("Updates"))}</h1>
+          <p>${escHtml(tr("Report progress, blockers and completion claims from the field. The live plan changes only after the PM approves a change draft."))}</p>
         </div>
-        <span class="badge blue">Project Execution</span>
+        <div class="upd-head-actions">
+          <button id="btn-refresh-updates" class="btn btn-secondary btn-small">↻ ${escHtml(tr("Refresh"))}</button>
+        </div>
       </div>
-      <div id="updates-banner" class="callout" style="display:none; margin-bottom:14px;"></div>
+      <div id="updates-banner" class="callout" hidden></div>
+      <div class="pf-chips" id="updates-chips"></div>
 
-      <div style="background:var(--bg); padding:16px; border-radius:8px; border:1px solid var(--line); margin-bottom:20px;">
-        <h3 style="font-size:14px; margin:0 0 12px;">Submit Execution Update</h3>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:12px;">
+      <section class="card section-card upd-composer">
+        <div class="upd-card-head">
           <div>
-            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Linked Task</label>
-            <select id="update-task-select" style="width:100%;">
-              <option value="">-- Loading tasks... --</option>
-            </select>
+            <h2>${escHtml(tr("Log an update"))}</h2>
+            <p class="section-intro">${escHtml(tr("Saved as an execution event. Nothing in the plan moves until a change draft is approved."))}</p>
           </div>
-          <div>
-            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Update Type</label>
-            <select id="update-type-select" style="width:100%;">
-              <option value="progress">Progress update</option>
-              <option value="blocker_note">Blocker</option>
-              <option value="completion_claim">Completion claim</option>
-              <option value="general">General note</option>
-            </select>
-          </div>
-          <div>
-            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Severity Hint</label>
-            <select id="update-severity-select" style="width:100%;">
-              <option value="normal">Normal</option>
-              <option value="high">High / Critical</option>
-            </select>
-          </div>
-          <div>
-            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Progress % (Optional)</label>
-            <input type="number" id="update-progress-pct" min="0" max="100" placeholder="e.g. 75" style="width:100%;">
-          </div>
+          <span class="badge blue">${escHtml(tr("Record only"))}</span>
         </div>
-        <div style="margin-bottom:12px;">
-          <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Update Text</label>
-          <textarea id="update-text-input" rows="3" placeholder="Describe progress, blocker details, or completion evidence..." style="width:100%;"></textarea>
+        <div class="form-grid">
+          ${field(tr("Linked task"), `<select id="update-task-select"><option value="">${escHtml(tr("Loading tasks…"))}</option></select>`)}
+          ${field(tr("Update type"), `<select id="update-type-select">
+            <option value="progress">${escHtml(tr("Progress update"))}</option>
+            <option value="blocker_note">${escHtml(tr("Blocker"))}</option>
+            <option value="completion_claim">${escHtml(tr("Completion claim"))}</option>
+            <option value="general">${escHtml(tr("General note"))}</option>
+          </select>`)}
+          ${field(tr("Severity"), `<select id="update-severity-select">
+            <option value="normal">${escHtml(tr("Normal"))}</option>
+            <option value="high">${escHtml(tr("High / critical"))}</option>
+          </select>`)}
+          ${field(tr("Progress % (optional)"), `<input type="number" id="update-progress-pct" min="0" max="100" placeholder="0–100">`)}
+          ${field(tr("Update text"), `<textarea id="update-text-input" rows="3" placeholder="${escHtml(tr("What moved, what is stuck, or why a task is done…"))}"></textarea>`, true)}
         </div>
-        <button id="btn-submit-update" class="btn btn-primary btn-small">Submit Update</button>
-      </div>
+        <div class="upd-composer-foot">
+          <span class="subtle">${escHtml(tr("Logged under your name with the current time."))}</span>
+          <button id="btn-submit-update" class="btn btn-primary">${escHtml(tr("Submit update"))}</button>
+        </div>
+      </section>
 
-      <div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h3 style="font-size:15px; margin:0;">Updates &amp; History Feed</h3>
-          <button id="btn-refresh-updates" class="btn btn-secondary btn-small">Refresh Feed</button>
+      <section class="card section-card">
+        <div class="upd-card-head">
+          <div>
+            <h2>${escHtml(tr("History"))}</h2>
+            <p class="section-intro">${escHtml(tr("Every update on this project, newest first."))}</p>
+          </div>
         </div>
-        <div id="updates-feed-list" class="project-list">
-          <div class="subtle" style="text-align:center; padding:12px;">Loading updates...</div>
+        <div id="updates-feed-list" class="upd-feed">
+          <p class="subtle">${escHtml(tr("Loading updates…"))}</p>
         </div>
-      </div>
+      </section>
     `;
 
-    container.appendChild(card);
+    container.appendChild(section);
     container.dataset.updatesLoaded = "true";
 
-    const bannerEl = card.querySelector("#updates-banner");
-    const taskSelect = card.querySelector("#update-task-select");
-    const typeSelect = card.querySelector("#update-type-select");
-    const severitySelect = card.querySelector("#update-severity-select");
-    const progressPctInput = card.querySelector("#update-progress-pct");
-    const textInput = card.querySelector("#update-text-input");
-    const submitBtn = card.querySelector("#btn-submit-update");
-    const refreshBtn = card.querySelector("#btn-refresh-updates");
-    const feedList = card.querySelector("#updates-feed-list");
+    const bannerEl = section.querySelector("#updates-banner");
+    const chipsEl = section.querySelector("#updates-chips");
+    const taskSelect = section.querySelector("#update-task-select");
+    const typeSelect = section.querySelector("#update-type-select");
+    const severitySelect = section.querySelector("#update-severity-select");
+    const progressPctInput = section.querySelector("#update-progress-pct");
+    const textInput = section.querySelector("#update-text-input");
+    const submitBtn = section.querySelector("#btn-submit-update");
+    const refreshBtn = section.querySelector("#btn-refresh-updates");
+    const feedList = section.querySelector("#updates-feed-list");
 
     function showBanner(text, ok) {
-      bannerEl.style.display = "block";
+      bannerEl.hidden = false;
       bannerEl.className = ok ? "callout" : "callout warning";
       bannerEl.textContent = text;
+    }
+
+    function clearBanner() {
+      bannerEl.hidden = true;
+      bannerEl.textContent = "";
     }
 
     async function loadTasks() {
@@ -125,101 +158,102 @@
         const tasks = localTasks || await apiCall(`/projects/${projectId}/tasks`);
         const list = Array.isArray(tasks) ? tasks : (tasks.tasks || []);
         if (!list.length) {
-          taskSelect.innerHTML = '<option value="">-- No tasks in plan yet --</option>';
+          taskSelect.innerHTML = `<option value="">${escHtml(tr("No tasks in the plan yet"))}</option>`;
           return;
         }
-        taskSelect.innerHTML = '<option value="">-- General / No specific task --</option>' +
-          list.map(t => `<option value="${t.id}">#${t.id}: ${escHtml(t.title)} (${escHtml(t.status || "todo")})</option>`).join("");
+        taskSelect.innerHTML = `<option value="">${escHtml(tr("General / no specific task"))}</option>` +
+          list.map(t => `<option value="${t.id}">#${t.id} · ${escHtml(t.title)} (${escHtml(t.status || "todo")})</option>`).join("");
       } catch (e) {
-        taskSelect.innerHTML = '<option value="">-- No tasks in plan yet --</option>';
+        taskSelect.innerHTML = `<option value="">${escHtml(tr("No tasks in the plan yet"))}</option>`;
       }
+    }
+
+    function convertForm(u) {
+      return `<div id="convert-form-${u.id}" class="upd-convert" hidden>
+        <div class="form-grid">
+          ${field(tr("New end date"), `<input type="date" id="convert-end-${u.id}">`)}
+          ${field(tr("Estimate (hours)"), `<input type="number" min="0.5" max="500" step="0.5" id="convert-est-${u.id}" placeholder="e.g. 12">`)}
+          ${field(tr("Reason"), `<input type="text" id="convert-reason-${u.id}" placeholder="${escHtml(tr("Why this change?"))}">`, true)}
+        </div>
+        <div class="upd-convert-foot">
+          <button class="btn btn-primary btn-small" data-action="submit-convert" data-event-id="${u.id}" data-task-id="${u.target_task_id}">${escHtml(tr("Create change draft"))}</button>
+        </div>
+      </div>`;
+    }
+
+    function updateCard(u) {
+      const rawType = u.event_type || u.type || "general";
+      const [typeLabel, typeColor, typeClass] = typeInfo(rawType);
+      const severity = String(u.severity || "low").toLowerCase();
+      const severe = severity === "high" || severity === "critical";
+      const category = String(u.category || "").toLowerCase();
+      const showCategory = !!CATEGORY[category] && !["general", "progress"].includes(category);
+      const confidence = Number(u.confidence || 0);
+      const statusVal = String(u.status || "").toLowerCase();
+      const textContent = u.raw_text || u.text || u.body || u.message || "";
+      const summary = u.summary || "";
+      const suggested = u.suggested_action || "";
+      const pmComment = u.pm_comment || u.comment || u.feedback || u.response || u.decision_feedback || "";
+      const meta = [when(u.created_at || u.timestamp), confidence > 0 ? `${Math.round(confidence * 100)}% ${tr("confidence")}` : ""]
+        .filter(Boolean).map(escHtml).join(" · ");
+
+      const canConvert = typeof isPM === "function" && isPM() && u.target_task_id;
+      const convertHtml = canConvert
+        ? `<div class="item-actions">
+             <button class="btn btn-secondary btn-small" data-action="convert-event" data-event-id="${u.id}">${escHtml(tr("Convert to change"))} ↗</button>
+           </div>${convertForm(u)}`
+        : "";
+
+      return `<article class="upd-item ${typeClass}">
+        <div class="upd-item-top">
+          <div class="upd-tags">
+            <span class="badge ${typeColor}">${escHtml(tr(typeLabel))}</span>
+            ${severe ? `<span class="badge red">${escHtml(tr("High severity"))}</span>` : ""}
+            ${showCategory ? `<span class="badge">${escHtml(tr(CATEGORY[category]))}</span>` : ""}
+            ${statusVal ? `<span class="badge ${statusVal === "blocked" ? "red" : ""}">${escHtml(statusVal)}</span>` : ""}
+            ${u.target_task_id ? `<span class="badge">#${escHtml(u.target_task_id)}</span>` : ""}
+          </div>
+          <span class="subtle">${meta}</span>
+        </div>
+        ${summary ? `<h3 class="upd-item-title">${escHtml(summary)}</h3>` : ""}
+        <p class="upd-item-text">${escHtml(textContent)}</p>
+        ${suggested ? `<div class="upd-hint"><b>${escHtml(tr("Suggested next step"))}:</b> ${escHtml(suggested)}</div>` : ""}
+        ${pmComment ? `<div class="upd-hint pm"><b>${escHtml(tr("PM feedback"))}:</b> ${escHtml(pmComment)}</div>` : ""}
+        ${convertHtml}
+      </article>`;
     }
 
     async function loadFeed() {
       try {
         const res = await apiCall(`/projects/${projectId}/events`);
         const updates = Array.isArray(res) ? res : (res.updates || []);
+        const blockers = updates.filter(u => ["blocker", "blocker_note"].includes(String(u.event_type || u.type || "").toLowerCase())).length;
+        const claims = updates.filter(u => String(u.event_type || u.type || "").toLowerCase() === "completion_claim").length;
+        const high = updates.filter(u => ["high", "critical"].includes(String(u.severity || "").toLowerCase())).length;
+        chipsEl.innerHTML = chip(updates.length, tr("Updates"), "")
+          + chip(blockers, tr("Blockers"), blockers ? "bad" : "ok")
+          + chip(claims, tr("Completion claims"), "")
+          + chip(high, tr("High severity"), high ? "warn" : "ok");
+
         if (!updates.length) {
-          feedList.innerHTML = '<div class="empty"><p>No updates recorded yet.</p></div>';
+          feedList.innerHTML = `<div class="empty">
+            <div class="empty-icon">✎</div>
+            <h3>${escHtml(tr("No updates yet"))}</h3>
+            <p>${escHtml(tr("Log the first progress note or blocker above. The PM can turn it into a formal change draft."))}</p>
+          </div>`;
           return;
         }
-        const canConvert = typeof isPM === "function" && isPM();
-        feedList.innerHTML = updates.map(u => {
-          const textContent = escHtml(u.raw_text || u.text || u.body || u.message || "");
-          const rawType = u.event_type || u.type || "general";
-          const isBlocker = rawType === "blocker_note" || rawType === "blocker";
-          const typeBadgeClass = isBlocker ? "badge red" : rawType === "completion_claim" ? "badge green" : "badge blue";
-          const category = String(u.category || "general").toLowerCase();
-          const severity = String(u.severity || "low").toLowerCase();
-          const confidence = Number(u.confidence || 0);
-          const summary = u.summary || "";
-          const suggested = u.suggested_action || "";
-          const catBadgeClass = category === "blocker" ? "badge red"
-            : category === "delay" ? "badge"
-            : category === "scope_addition" ? "badge blue" : "badge";
-          const sevBadgeClass = (severity === "critical" || severity === "high") ? "badge red"
-            : severity === "medium" ? "badge" : "badge";
-          const confidenceBadge = confidence > 0
-            ? `<span class="badge">${Math.round(confidence * 100)}% conf.</span>` : "";
-          const statusVal = (u.status || "").toLowerCase();
-          const statusBadge = statusVal
-            ? `<span class="badge ${statusVal === "blocked" ? "red" : ""}">${escHtml(statusVal)}</span>`
-            : "";
-          const taskTag = u.target_task_id ? `<span class="badge">Task #${escHtml(u.target_task_id)}</span>` : "";
-          const pmComment = u.pm_comment || u.comment || u.feedback || u.response || u.decision_feedback || "";
-          const pmCommentHtml = pmComment
-            ? `<div class="callout" style="margin-top:8px; padding:8px 10px; font-size:12px;"><b>PM Feedback:</b> ${escHtml(pmComment)}</div>`
-            : "";
-          const summaryHtml = summary
-            ? `<div style="font-size:12.5px; font-weight:600; margin-bottom:4px;">${escHtml(summary)}</div>`
-            : "";
-          const suggestedHtml = suggested
-            ? `<div class="callout" style="margin-top:8px; padding:8px 10px; font-size:12px;"><b>Suggested action:</b> ${escHtml(suggested)}</div>`
-            : "";
-          const convertHtml = canConvert && u.target_task_id
-            ? `<div style="margin-top:8px;">
-                 <button class="btn btn-secondary btn-small" data-action="convert-event" data-event-id="${u.id}">Convert to change</button>
-                 <div id="convert-form-${u.id}" style="display:none; margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--bg);">
-                   <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px;">
-                     <div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:3px;">New end date</label><input type="date" id="convert-end-${u.id}" style="width:100%"></div>
-                     <div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:3px;">Estimate (hours)</label><input type="number" min="0.5" max="500" step="0.5" id="convert-est-${u.id}" style="width:100%"></div>
-                     <div><label style="display:block;font-size:11px;font-weight:600;margin-bottom:3px;">Reason</label><input type="text" id="convert-reason-${u.id}" placeholder="Why this change?" style="width:100%"></div>
-                   </div>
-                   <button class="btn btn-primary btn-small" data-action="submit-convert" data-event-id="${u.id}" data-task-id="${u.target_task_id}" style="margin-top:8px;">Create change draft</button>
-                 </div>
-               </div>`
-            : "";
-
-          return `
-            <div class="project-row" style="display:block;">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                  <span class="${typeBadgeClass}">${escHtml(rawType)}</span>
-                  <span class="${catBadgeClass}">category: ${escHtml(category)}</span>
-                  <span class="${sevBadgeClass}">severity: ${escHtml(severity)}</span>
-                  ${confidenceBadge}
-                  ${statusBadge}
-                  ${taskTag}
-                </div>
-                <span class="subtle" style="font-size:11px;">${escHtml(u.created_at || u.timestamp || "")}</span>
-              </div>
-              ${summaryHtml}
-              <div style="font-size:13px; white-space:pre-wrap;">${textContent}</div>
-              ${suggestedHtml}
-              ${pmCommentHtml}
-              ${convertHtml}
-            </div>
-          `;
-        }).join("");
+        feedList.innerHTML = updates.map(updateCard).join("");
       } catch (e) {
-        feedList.innerHTML = `<div class="callout warning">Failed to load updates: ${escHtml(e.message)}</div>`;
+        chipsEl.innerHTML = "";
+        feedList.innerHTML = `<div class="callout warning">${escHtml(tr("Failed to load updates"))}: ${escHtml(e.message)}</div>`;
       }
     }
 
     loadTasks();
     loadFeed();
 
-    refreshBtn.addEventListener("click", () => loadFeed());
+    refreshBtn.addEventListener("click", () => { clearBanner(); loadFeed(); });
 
     feedList.addEventListener("click", async (event) => {
       const btn = event.target.closest("button[data-action]");
@@ -228,21 +262,21 @@
       if (!eventId) return;
 
       if (btn.getAttribute("data-action") === "convert-event") {
-        const form = card.querySelector(`#convert-form-${eventId}`);
-        if (form) form.style.display = form.style.display === "none" ? "block" : "none";
+        const form = section.querySelector(`#convert-form-${eventId}`);
+        if (form) form.hidden = !form.hidden;
         return;
       }
 
       if (btn.getAttribute("data-action") === "submit-convert") {
-        const endInput = card.querySelector(`#convert-end-${eventId}`);
-        const estInput = card.querySelector(`#convert-est-${eventId}`);
-        const reasonInput = card.querySelector(`#convert-reason-${eventId}`);
+        const endInput = section.querySelector(`#convert-end-${eventId}`);
+        const estInput = section.querySelector(`#convert-est-${eventId}`);
+        const reasonInput = section.querySelector(`#convert-reason-${eventId}`);
         const payload = { task_id: Number(btn.getAttribute("data-task-id")) };
         if (endInput && endInput.value) payload.end = endInput.value;
         if (estInput && estInput.value) payload.estimate_hours = Number(estInput.value);
         if (reasonInput && reasonInput.value.trim()) payload.reason = reasonInput.value.trim();
         if (!payload.end && !payload.estimate_hours) {
-          showBanner("Set a new end date or an estimate before creating the change draft.", false);
+          showBanner(tr("Set a new end date or an estimate before creating the change draft."), false);
           return;
         }
         btn.disabled = true;
@@ -251,10 +285,10 @@
             method: "POST",
             body: JSON.stringify(payload)
           });
-          showBanner("Change draft created. Review it in Plan Review before it affects the live plan.", true);
+          showBanner(tr("Change draft created. Review it in Plan review before it affects the live plan."), true);
           await loadFeed();
         } catch (e) {
-          showBanner("Failed to convert update: " + e.message, false);
+          showBanner(tr("Failed to convert update") + ": " + e.message, false);
         } finally {
           btn.disabled = false;
         }
@@ -263,7 +297,7 @@
 
     submitBtn.addEventListener("click", async () => {
       const text = textInput.value.trim();
-      if (!text) return showBanner("Update text cannot be empty.", false);
+      if (!text) return showBanner(tr("Write what happened before submitting."), false);
       submitBtn.disabled = true;
       try {
         const payload = {
@@ -283,10 +317,10 @@
 
         textInput.value = "";
         progressPctInput.value = "";
-        showBanner("Update submitted successfully.", true);
+        showBanner(tr("Update submitted. It is now part of the project history."), true);
         await loadFeed();
       } catch (e) {
-        showBanner("Failed to submit update: " + e.message, false);
+        showBanner(tr("Failed to submit update") + ": " + e.message, false);
       } finally {
         submitBtn.disabled = false;
       }

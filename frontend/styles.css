@@ -722,3 +722,32 @@ button.pf-evidence:hover { border-color: var(--accent); color: var(--accent-dark
   .dc-history-side { align-items: flex-start; max-width: none; }
   .dc-history-links { justify-content: flex-start; }
 }
+
+/* ---------- Execution updates ---------- */
+.upd-page .page-head { margin-bottom: 14px; }
+.upd-head-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.upd-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.upd-card-head h2 { margin: 0; font-size: 16px; }
+.upd-card-head .section-intro { margin: 4px 0 0; }
+.upd-composer .form-grid { margin-bottom: 0; }
+.upd-composer .field { margin-bottom: 6px; }
+.upd-composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.upd-feed { display: flex; flex-direction: column; gap: 10px; }
+.upd-item { padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--line); border-radius: 12px; background: var(--surface); }
+.upd-item.progress { border-inline-start-color: var(--blue); }
+.upd-item.blocker { border-inline-start-color: var(--red); }
+.upd-item.completion { border-inline-start-color: var(--green); }
+.upd-item-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.upd-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.upd-item-title { margin: 2px 0 4px; font-size: 14px; }
+.upd-item-text { margin: 0; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; }
+.upd-hint { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--bg); color: var(--ink-soft); font-size: 12.5px; }
+.upd-hint b { color: var(--ink); }
+.upd-hint.pm { border-style: solid; border-color: var(--accent); background: var(--accent-tint); }
+.upd-convert { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.upd-convert .field { margin-bottom: 8px; }
+.upd-convert-foot { display: flex; justify-content: flex-end; }
+@media (max-width: 720px) {
+  .upd-composer-foot { flex-direction: column; align-items: stretch; }
+  .upd-composer-foot .btn { width: 100%; }
+}

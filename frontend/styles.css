@@ -727,6 +727,7 @@ button.pf-evidence:hover { border-color: var(--accent); color: var(--accent-dark
 .upd-page .page-head { margin-bottom: 14px; }
 .upd-head-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .upd-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.upd-card-tools { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .upd-card-head h2 { margin: 0; font-size: 16px; }
 .upd-card-head .section-intro { margin: 4px 0 0; }
 .upd-composer .form-grid { margin-bottom: 0; }

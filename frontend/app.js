@@ -614,6 +614,7 @@ const AR = {
   "Progress": "تقدم",
   "Blockers": "العوائق",
   "Completion claims": "إدعاءات الإنجاز",
+  "Close": "إغلاق",
 };
 
 /* Regex rules for dynamic strings (numbers, dates) the exact map cannot cover. */

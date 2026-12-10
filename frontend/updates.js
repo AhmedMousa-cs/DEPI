@@ -79,19 +79,23 @@
           <p>${escHtml(tr("Report progress, blockers and completion claims from the field. The live plan changes only after the PM approves a change draft."))}</p>
         </div>
         <div class="upd-head-actions">
+          <button id="btn-toggle-composer" class="btn btn-primary btn-small">＋ ${escHtml(tr("Log an update"))}</button>
           <button id="btn-refresh-updates" class="btn btn-secondary btn-small">↻ ${escHtml(tr("Refresh"))}</button>
         </div>
       </div>
       <div id="updates-banner" class="callout" hidden></div>
       <div class="pf-chips" id="updates-chips"></div>
 
-      <section class="card section-card upd-composer">
+      <section id="upd-composer-card" class="card section-card upd-composer" hidden>
         <div class="upd-card-head">
           <div>
             <h2>${escHtml(tr("Log an update"))}</h2>
             <p class="section-intro">${escHtml(tr("Saved as an execution event. Nothing in the plan moves until a change draft is approved."))}</p>
           </div>
-          <span class="badge blue">${escHtml(tr("Record only"))}</span>
+          <div class="upd-card-tools">
+            <span class="badge blue">${escHtml(tr("Record only"))}</span>
+            <button id="btn-close-composer" class="close-x" type="button" title="${escHtml(tr("Close"))}" aria-label="${escHtml(tr("Close"))}">×</button>
+          </div>
         </div>
         <div class="form-grid">
           ${field(tr("Linked task"), `<select id="update-task-select"><option value="">${escHtml(tr("Loading tasks…"))}</option></select>`)}
@@ -140,6 +144,20 @@
     const submitBtn = section.querySelector("#btn-submit-update");
     const refreshBtn = section.querySelector("#btn-refresh-updates");
     const feedList = section.querySelector("#updates-feed-list");
+    const composerCard = section.querySelector("#upd-composer-card");
+    const toggleComposerBtn = section.querySelector("#btn-toggle-composer");
+    const closeComposerBtn = section.querySelector("#btn-close-composer");
+    let composerAutoOpened = false;
+
+    function openComposer() {
+      composerCard.hidden = false;
+      textInput.focus();
+      composerCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function closeComposer() {
+      composerCard.hidden = true;
+    }
 
     function showBanner(text, ok) {
       bannerEl.hidden = false;
@@ -236,6 +254,7 @@
           + chip(high, tr("High severity"), high ? "warn" : "ok");
 
         if (!updates.length) {
+          if (!composerAutoOpened) { composerAutoOpened = true; composerCard.hidden = false; }
           feedList.innerHTML = `<div class="empty">
             <div class="empty-icon">✎</div>
             <h3>${escHtml(tr("No updates yet"))}</h3>
@@ -254,6 +273,11 @@
     loadFeed();
 
     refreshBtn.addEventListener("click", () => { clearBanner(); loadFeed(); });
+    toggleComposerBtn.addEventListener("click", () => {
+      if (composerCard.hidden) openComposer();
+      else textInput.focus();
+    });
+    closeComposerBtn.addEventListener("click", closeComposer);
 
     feedList.addEventListener("click", async (event) => {
       const btn = event.target.closest("button[data-action]");
@@ -317,6 +341,7 @@
 
         textInput.value = "";
         progressPctInput.value = "";
+        closeComposer();
         showBanner(tr("Update submitted. It is now part of the project history."), true);
         await loadFeed();
       } catch (e) {

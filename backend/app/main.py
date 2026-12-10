@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api import notifications
 from app.api.supervisor import router as supervisor_router
@@ -67,3 +69,10 @@ app.include_router(notifications.router)
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+# The Railway image includes the SPA and serves it from the same origin as the API.
+# Local development can continue to serve frontend/ separately.
+frontend_dir = Path(__file__).resolve().parents[1] / "frontend"
+if frontend_dir.is_dir():
+    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

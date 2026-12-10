@@ -1,4 +1,6 @@
-const API = "http://localhost:8000";
+const API = ["http://localhost:5500", "http://127.0.0.1:5500"].includes(location.origin)
+  ? "http://localhost:8000"
+  : "";
 const TOKEN_KEY = "nexus-token";
 
 function getToken() {

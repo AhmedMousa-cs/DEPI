@@ -1469,7 +1469,7 @@ function projectView() {
 function overviewView() {
   const p = state.project, leader = state.team.find(m => m.is_leader);
   const hours = state.team.reduce((n, m) => n + Number(m.capacity_hours_per_week || 0), 0);
-  return `${isPM() ? orchestratorPanel() : ""}<div class="grid two-col"><section class="card section-card"><h2>Project snapshot</h2><p class="section-intro">Saved in PostgreSQL; survives a browser refresh.</p><div class="keyvals">${kv("Status", STATUS[p.status] || p.status)}${kv("Start", fmtDate(p.start_date))}${kv("Target end", fmtDate(p.end_date))}${kv("Team", state.team.length + " members · " + hours + " h/week")}${kv("Team Leader", leader ? leader.name + (leader.user_email ? " (" + leader.user_email + ")" : "") : "Not assigned")}${kv("Sources", String((p.sources || []).length))}</div></section><section class="card section-card"><h2>Project brief</h2><p class="section-intro">${esc(p.goal || "No goal added")}</p><div style="white-space:pre-wrap;font-size:13px">${esc(p.brief || "No brief")}</div></section></div>${isPM() ? `<div class="callout">${t("Open Scope review to extract and approve requirements. Build the work plan with Agent 2, then review and approve the schedule in Plan review.")}</div>` : ""}`;
+  return `<div class="grid two-col"><section class="card section-card"><h2>Project snapshot</h2><p class="section-intro">Saved in PostgreSQL; survives a browser refresh.</p><div class="keyvals">${kv("Status", STATUS[p.status] || p.status)}${kv("Start", fmtDate(p.start_date))}${kv("Target end", fmtDate(p.end_date))}${kv("Team", state.team.length + " members · " + hours + " h/week")}${kv("Team Leader", leader ? leader.name + (leader.user_email ? " (" + leader.user_email + ")" : "") : "Not assigned")}${kv("Sources", String((p.sources || []).length))}</div></section><section class="card section-card"><h2>Project brief</h2><p class="section-intro">${esc(p.goal || "No goal added")}</p><div style="white-space:pre-wrap;font-size:13px">${esc(p.brief || "No brief")}</div></section></div>${isPM() ? `<div class="callout">${t("Open Scope review to extract and approve requirements. Build the work plan with Agent 2, then review and approve the schedule in Plan review.")}</div>` : ""}`;
 }
 
 function isUserEditing() {
@@ -1500,14 +1500,6 @@ async function refreshOrchestrator(context = projectContext) {
   const changed = JSON.stringify({ o: state.orchestrator, e: state.orchestratorError }) !== previousSnapshot;
   if (state.page === "project" && !isUserEditing() && (changed || gateJustOpened)) render();
 }
-function orchestratorPanel() {
-  const o = state.orchestrator || {}, j = o.job, gate = o.gate;
-  const pending = !!gate && j?.status === "waiting_for_pm";
-  const gateTab = gate?.kind === "scope_approval" ? "scope" : "planreview";
-  const gateName = gate?.kind === "scope_approval" ? "Scope review" : "Plan review";
-  return `<section class="card section-card"><h2>Orchestrator</h2>${state.orchestratorError ? `<div class="callout warning" style="white-space:pre-wrap">${esc(state.orchestratorError)}</div>` : ""}<div class="keyvals">${kv("Current stage", o.stage || "Not started")}${kv("Job status", j?.status || "Not started")}</div>${j?.error ? `<div class="callout warning" style="white-space:pre-wrap">${esc(j.error)}</div>` : ""}${pending ? `<div class="callout warning">PM decision pending: ${esc(gateName)} <button class="btn btn-secondary btn-small" data-action="tab" data-tab="${gateTab}">Open ${gateName}</button></div>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap">${state.project.status === "setup" ? `<button class="btn btn-primary btn-small" data-action="orchestrator-start"${j ? " disabled" : ""}>Start</button>` : '<button class="btn btn-secondary btn-small" data-action="orchestrator-rebuild">Rebuild</button>'}${j?.status === "failed" ? '<button class="btn btn-secondary btn-small" data-action="orchestrator-retry">Retry</button>' : ""}${["queued", "waiting_for_pm"].includes(j?.status) ? '<button class="btn btn-secondary btn-small" data-action="orchestrator-cancel">Cancel</button>' : ""}</div></section>`;
-}
-
 function sourcesView() {
   const p = state.project;
   const rows = (p.sources || []).map(s => `<div class="project-row"><div><div class="project-title">${esc(s.title)} <span class="badge blue">${esc(KIND[s.kind] || s.kind)}</span></div><div class="project-sub">${s.original_filename ? esc(s.original_filename) + " · " : ""}${fmtDateTime(s.created_at)} · ${esc(s.phase)}</div></div><button class="btn btn-secondary btn-small" data-action="view-source" data-id="${s.id}">View text</button></div>`).join("");
@@ -1585,10 +1577,6 @@ function closeModal() { state.modal = null; render(); }
 
 /* ---------- actions (clicks) ---------- */
 const actions = {
-  "orchestrator-start": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/start`, {}); await refreshOrchestrator(c); },
-  "orchestrator-rebuild": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/rebuild`, {}); await refreshOrchestrator(c); },
-  "orchestrator-retry": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/retry`, {}); await refreshOrchestrator(c); },
-  "orchestrator-cancel": async () => { const c = projectContext; await post(`/projects/${c.id}/orchestrator/cancel`, {}); await refreshOrchestrator(c); },
   "toggle-nav": () => { state.navOpen = !state.navOpen; render(); },
   "toggle-theme": () => { state.theme = state.theme === "dark" ? "light" : "dark"; localStorage.setItem("nx-theme", state.theme); applyPrefs(); render(); },
   "toggle-notifications": async () => {

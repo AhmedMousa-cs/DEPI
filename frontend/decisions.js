@@ -286,16 +286,6 @@
       decisionsRoot.dataset.decisionsMounted = "true";
       renderDecisionsModule(decisionsRoot, projectId);
     }
-
-    document.querySelectorAll(".card.section-card").forEach(card => {
-      const text = card.textContent || "";
-      if ((text.includes("PM Rebuild") || text.includes("Rebuild & Milestones")) && !card.dataset.decisionsMounted) {
-        card.dataset.decisionsMounted = "true";
-        const wrapper = document.createElement("div");
-        card.insertAdjacentElement("afterend", wrapper);
-        renderDecisionsModule(wrapper, projectId);
-      }
-    });
   }
 
   if (document.body) {

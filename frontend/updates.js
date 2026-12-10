@@ -121,7 +121,7 @@
       <section class="card section-card">
         <div class="upd-card-head">
           <div>
-            <h2>${escHtml(tr("History"))}</h2>
+            <h2>${escHtml(tr("History"))} <span id="updates-history-count" class="badge">0</span></h2>
             <p class="section-intro">${escHtml(tr("Every update on this project, newest first."))}</p>
           </div>
         </div>
@@ -248,6 +248,8 @@
         const blockers = updates.filter(u => ["blocker", "blocker_note"].includes(String(u.event_type || u.type || "").toLowerCase())).length;
         const claims = updates.filter(u => String(u.event_type || u.type || "").toLowerCase() === "completion_claim").length;
         const high = updates.filter(u => ["high", "critical"].includes(String(u.severity || "").toLowerCase())).length;
+        const historyCount = section.querySelector("#updates-history-count");
+        if (historyCount) historyCount.textContent = String(updates.length);
         chipsEl.innerHTML = chip(updates.length, tr("Updates"), "")
           + chip(blockers, tr("Blockers"), blockers ? "bad" : "ok")
           + chip(claims, tr("Completion claims"), "")

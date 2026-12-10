@@ -734,7 +734,9 @@ button.pf-evidence:hover { border-color: var(--accent); color: var(--accent-dark
 .upd-composer .field { margin-bottom: 6px; }
 .upd-composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .upd-feed { display: flex; flex-direction: column; gap: 10px; }
-.upd-item { padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--line); border-radius: 12px; background: var(--surface); }
+.upd-item { padding: 12px 14px; border: 1px solid var(--line); border-inline-start: 4px solid var(--line); border-radius: 12px; background: var(--surface); transition: box-shadow .15s ease; }
+.upd-item:hover { box-shadow: 0 4px 14px rgba(18, 38, 63, .08); }
+.upd-feed .empty { border: 1px dashed var(--line); border-radius: 12px; background: var(--bg); }
 .upd-item.progress { border-inline-start-color: var(--blue); }
 .upd-item.blocker { border-inline-start-color: var(--red); }
 .upd-item.completion { border-inline-start-color: var(--green); }

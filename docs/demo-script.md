@@ -211,50 +211,52 @@ Fallback: **Automatic checks only** — same panel, `source=rules`, zero tokens.
 
 ---
 
-## Act 10 · Selective rebuild — re-run the scheduler, keep reality (1.5 min)
+## Act 10 · Decision engine — computed options, applied through the gate (2.5 min)
 
-1. **Changes** tab → the bottom card **PM Rebuild & Milestones Controls**.
-2. **+ New Milestone** → title `Pilot release`, due date after the current plan's end date
-   (`YYYY-MM-DD`). This is the milestone the deferral option in Act 11 needs.
-3. **Full Selective Rebuild** → confirm *"Trigger full selective rebuild?"*
-4. A successor draft is staged. **Decisions** tab → **Latest Rebuild Diff & Impact Summary** →
-   **Refresh Diff**: run id, trigger `manual`, preserved/regenerated task counts, the before/after
-   end date and the changed tasks. Locked, completed and in-progress windows are preserved; the
-   blocked task you just reported restarts from today's working day.
-5. **Plan review** → open the new version → **Review with Agent 4** (or **Automatic checks only**) →
-   **Approve plan**. The dates are published only now.
+1. **Decisions** tab. The options load automatically from the approved plan — there is no free-text
+   box and no model call.
+2. Four cards: **Absorb Delay in Buffer**, **Reassign Task Load**,
+   **Defer Non-Critical Tasks to Milestone**, **Fast-Track & Parallelize**. Each shows its computed
+   impact, the affected task count (`· N task(s)`), its trigger and **Not available** when the
+   project data does not support it.
+3. Explain the feasibility: Absorb needs slack between the plan's end and the target end date (or
+   remaining float), Defer needs an upcoming milestone with a due date, and the other two are
+   computed from team load and the critical path. Clicking an unavailable card says
+   *"This option does not fit the current plan."*
+4. Click a feasible option (usually **Reassign Task Load**) → the form fills the decision title and
+   rationale. Edit the rationale if you want.
+5. **Record & apply rebuild** → the page confirms *"Decision recorded. Draft vN is waiting in Plan
+   review."* with an **Open Plan review** button. Recording alone never moves a date.
+6. **Latest rebuild result** shows the run, its trigger, the preserved/regenerated task counts and
+   the before → after end date. **Refresh** re-reads it.
+7. **Open Plan review** → **Review with Agent 4** (or **Automatic checks only**) → **Approve plan**.
+   The dates are published only now.
 
-> "A rebuild is not an auto-heal. It re-runs CPM, pins what reality already fixed, and still asks
-> the PM to approve. If another draft is waiting it refuses with a 409 instead of stacking drafts."
+> "The options are not canned text: feasibility, target member, milestone and affected tasks are
+> read from this project's approved plan, team load and milestones. Applying one still ends at the
+> same gate, and a second rebuild returns 409 while a draft is waiting."
 
 ---
 
-## Act 11 · Decision engine — computed options, applied through the gate (2 min)
+## Act 11 · Decision memory — every choice is auditable (1 min)
 
-1. **Decisions** tab → **Scenario / Blocker Summary**:
-   `The API is still down and the deadline is close.` → **Generate Options**.
-2. Four cards: **Absorb Delay in Buffer**, **Reassign Task Load**,
-   **Defer Non-Critical Tasks to Milestone**, **Fast-Track & Parallelize**. Each shows its computed
-   impact, the affected task count (`· N task(s)`) and **Not available** when the project data does
-   not support it.
-3. Explain the feasibility: Absorb needs slack between the plan's end and the target end date (or
-   remaining float), Defer needs an upcoming milestone with a due date, and the other two are
-   computed from team load and the critical path.
-4. Click **Reassign Task Load** → the form fills the decision title and rationale.
-5. **Save & Apply Rebuild** → *"Decision recorded and selective rebuild applied!"*. The decision
-   appears in **Decision Memory (Past Decisions)** and the rebuild diff refreshes.
-6. **Plan review** → **Review with Agent 4** (or **Automatic checks only**) → **Approve plan** to
-   publish. An infeasible card refuses selection:
-   *"This option isn't feasible with the current project data."*
+1. Still in **Decisions** → **Past decisions** lists every recorded decision, newest first: title,
+   status, the chosen option key, the PM's rationale and the date. It is history, not a control.
+2. **Recompute options** re-reads the live plan. Reading never writes: the numbers only move when
+   the plan, team or milestones change.
+3. Recorded decisions survive a reload because they live in PostgreSQL, not in the browser.
+4. If a draft is already waiting, **Record & apply rebuild** returns 409
+   *"Approve or reject plan vN in Plan review before applying a decision."* Approve or reject that
+   draft before applying another.
 
-> "The options are not canned text: feasibility, target member, milestone and affected tasks are
-> read from this project's approved plan, team load and milestones."
+> "Decision memory is the audit trail: what was decided, why, and which option was chosen. It is
+> separate from the Decision center, which ranks cross-project recommendations."
 
 ---
 
 ## Act 12 · Change management (2 min)
 
-0. If Act 11's draft is still open, approve or reject it in Plan review first — accepting another
+0. If Act 10's draft is still open, approve or reject it in Plan review first — accepting another
    change returns `change_plan_pending` (`409`).
 1. **Work plan** tab → **Change…** on an approved task.
 2. Change the **end date**; write a reason → **Propose with impact analysis**.
@@ -356,8 +358,8 @@ Be straight about the remaining gaps:
 | **Accept proposal** returns `change_plan_pending` (409) | another change draft is already waiting | open Plan review and approve/reject that draft first |
 | **Accept proposal** returns `change_inputs_changed` (409) | the task was edited since you proposed | propose the change again from Work plan |
 | **Accept proposal** returns `change_schedule_infeasible` (422) | the requested dates clash with dependencies or the working calendar | move the dates; the proposal stays pending |
-| **Full Selective Rebuild** returns 409 `Approve or reject plan vN in Plan review before rebuilding.` | a draft is already waiting | open Plan review, approve or reject it, then rebuild |
-| **Save & Apply Rebuild** returns 409 | the decision was already applied, or a draft is waiting | refresh Decision Memory; approve/reject the open draft before applying another |
+| **Record & apply rebuild** returns 409 `Approve or reject plan vN in Plan review before rebuilding.` | a draft is already waiting | open Plan review, approve or reject it, then apply the decision |
+| **Record & apply rebuild** returns 409 *already applied* | the same decision was applied twice | refresh **Past decisions**; record a new decision instead |
 | A blocker notification never appears | the bell was loaded before the update was submitted | reopen the bell; notifications are polled and in-app only |
 | An update shows the wrong category | the free text was ambiguous | set **Update Type** explicitly — the type you pick is what gets stored |
 | UI shows old behaviour | cached JS/CSS | reload with `Ctrl+F5` (files are cache-busted by version) |

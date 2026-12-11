@@ -258,7 +258,7 @@ A second `POST /projects/{id}/scope/approve` (double click, or accept-all after 
 - **Published-plan safety:** rebuild drafts diff against the currently approved plan. Risk-only rebuild starts from an idempotent copy of the approved snapshot. PM-locked, explicitly locked, completed and in-flight task windows remain pinned where dates are available. Accepted change requests continue to stage their own single Plan Review draft and do not add a second rebuild path.
 - **Spike retirement and checkpoints:** the old start/resume endpoints return 410 and status reports `retired`. Spike checkpoint rows are renamed non-destructively to a `:legacy-spike` thread. The archive utility is restricted to `nexus_test`; any other database requires explicit user approval, a target-specific guard change, a verified backup, schema/version checks, and a test-clone run before operation.
 - **Schema and verification:** migration `e6f7a8b9c0d1` adds plan origin keys and stale markers; `e7f8a9b0c1d2` adds per-stage job resume fields. Full suite passed on `nexus_test` with 701 tests and 2 warnings.
-- **Known limitation:** stale markers require a PM-started rebuild, and no frontend orchestration controls are implemented yet. The existing selective rebuild/decision flow remains separate.
+- **Known limitation:** stale markers require a PM-started rebuild; the orchestrator is deliberately internal and has no frontend controls. The PM-facing path for re-planning is a decision (Decisions → **Record & apply rebuild**), which stages the same Plan Review draft.
 
 ### ADR-030: Supervisor recommendations have no separate edit-and-accept endpoint
 

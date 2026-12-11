@@ -615,6 +615,47 @@ const AR = {
   "Blockers": "العوائق",
   "Completion claims": "إدعاءات الإنجاز",
   "Close": "إغلاق",
+  "Structured options": "خيارات منظمة",
+  "Computed from the approved plan, the tasks, the team and the milestones. Reading never changes the plan.": "محسوبة من الخطة المعتمدة والمهام والفريق والمراحل. القراءة لا تغيّر الخطة.",
+  "PM only": "لمدير المشروع فقط",
+  "Recompute options": "إعادة حساب الخيارات",
+  "Same numbers as the schedule — no model, no guessing.": "نفس أرقام الجدولة — بدون موديل وبدون تخمين.",
+  "Options": "الخيارات",
+  "Pick one to record it. An unavailable option does not fit the current plan.": "اختر واحدًا لتسجيله. الخيار غير المتاح لا يناسب الخطة الحالية.",
+  "Record decision": "تسجيل القرار",
+  "Decision title": "عنوان القرار",
+  "Why this option (rationale)": "لماذا هذا الخيار (المبرر)",
+  "Record & apply rebuild": "تسجيل القرار وتطبيق إعادة البناء",
+  "Applying stages a draft in Plan review. The published plan stays untouched.": "التطبيق ينشئ مسودة في مراجعة الخطة. الخطة المنشورة تبقى كما هي.",
+  "Past decisions": "القرارات السابقة",
+  "Every recorded decision keeps its rationale, its chosen option and its outcome.": "كل قرار مسجل يحتفظ بمبرره والخيار المختار ونتيجته.",
+  "Latest rebuild result": "نتيجة آخر إعادة بناء",
+  "What the last rebuild changed, and where the draft went.": "ما تغيّر في آخر إعادة بناء، وأين ذهبت المسودة.",
+  "Available": "متاح",
+  "Not available": "غير متاح",
+  "Trigger": "المُشغّل",
+  "task(s)": "مهمة",
+  "This option does not fit the current plan.": "هذا الخيار لا يناسب الخطة الحالية.",
+  "Analyzing…": "جاري التحليل…",
+  "No options could be computed for this project.": "تعذّر حساب خيارات لهذا المشروع.",
+  "Options could not be computed": "تعذّر حساب الخيارات",
+  "No decisions recorded yet.": "لا توجد قرارات مسجلة بعد.",
+  "Chosen": "المختار",
+  "Past decisions are unavailable right now.": "القرارات السابقة غير متاحة الآن.",
+  "No rebuild has run yet.": "لم تُنفَّذ إعادة بناء بعد.",
+  "Run": "التشغيل",
+  "changes": "تغيير",
+  "Preserved": "محفوظة",
+  "Regenerated": "أُعيد توليدها",
+  "End date": "تاريخ النهاية",
+  "Rebuild history is unavailable right now.": "سجل إعادة البناء غير متاح الآن.",
+  "Select an option first.": "اختر خيارًا أولًا.",
+  "Applying…": "جاري التطبيق…",
+  "Decision recorded.": "تم تسجيل القرار.",
+  "is waiting in Plan review.": "في انتظار المراجعة في مراجعة الخطة.",
+  "Decision recorded and rebuild applied.": "تم تسجيل القرار وتطبيق إعادة البناء.",
+  "Decision recorded, but the rebuild did not start": "تم تسجيل القرار، لكن إعادة البناء لم تبدأ",
+  "The decision was not recorded": "لم يتم تسجيل القرار",
 };
 
 /* Regex rules for dynamic strings (numbers, dates) the exact map cannot cover. */
@@ -2667,7 +2708,7 @@ function changeView() {
 
   const chips = `<div class="pf-chips">${pfChip(open.length, t("Proposed changes"), open.length ? "warn" : "ok")}${pfChip(high.length, t("High impact"), high.length ? "bad" : "ok")}${pfChip(pending.length, t("Awaiting plan approval"), pending.length ? "warn" : "")}${pfChip(applied.length, t("Applied"), "")}</div>`;
   const empty = `<div class="empty"><div class="empty-icon">✎</div><h3>${t("No change requests")}</h3><p>${t("Propose a task change from the Work plan to see its impact.")}</p></div>`;
-  return `<div class="page-head"><div><h1>${t("Changes")}</h1><p>${t("Accept a proposal to create a draft plan. Approve the draft in Plan review to publish the changes.")}</p></div></div>${chips}<section class="card"><div class="card-body">${list.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>${isPM() ? rebuildPmControlsHtml() : ""}`;
+  return `<div class="page-head"><div><h1>${t("Changes")}</h1><p>${t("Accept a proposal to create a draft plan. Approve the draft in Plan review to publish the changes.")}</p></div></div>${chips}<section class="card"><div class="card-body">${list.length ? `<div class="project-list">${cards}</div>` : empty}</div></section>`;
 }
 
 function proposeChangeModal(task) {
@@ -3064,43 +3105,6 @@ Object.assign(actions, {
   },
   "plan-approve": () => { state.modal = { type: "plan-approve", detail: state.planVersionDetail }; render(); },
   "plan-reject": () => { state.modal = { type: "plan-reject", detail: state.planVersionDetail }; render(); },
-  "trigger-risk-rebuild": async () => {
-    const context = projectContext;
-    if (!confirm("Trigger risk-only rebuild (reusing published dates without recalculating schedule)?")) return;
-    try {
-      await post(`/projects/${context.id}/rebuild`, { trigger_type: "risk_only", input_revision: "risk-" + Date.now(), risk_only: true });
-      await Promise.all([reloadProject(context), reloadPlanReview(false, context)]);
-      state.notice = { type: "ok", text: "Risk-only rebuild executed successfully." };
-    } catch (err) {
-      state.notice = { type: "warning", text: `Rebuild was not started: ${err.message}` };
-    }
-    render();
-  },
-  "trigger-full-rebuild": async () => {
-    const context = projectContext;
-    if (!confirm("Trigger full selective rebuild?")) return;
-    try {
-      await post(`/projects/${context.id}/rebuild`, { trigger_type: "manual", input_revision: "full-" + Date.now(), risk_only: false });
-      await Promise.all([reloadProject(context), reloadPlanReview(false, context)]);
-      state.notice = { type: "ok", text: "Full selective rebuild executed successfully." };
-    } catch (err) {
-      state.notice = { type: "warning", text: `Rebuild was not started: ${err.message}` };
-    }
-    render();
-  },
-  "create-milestone": async () => {
-    const context = projectContext;
-    const title = prompt("Enter milestone title:");
-    if (!title) return;
-    const due_date = prompt("Enter due date (YYYY-MM-DD, optional):") || null;
-    try {
-      await post(`/projects/${context.id}/milestones`, { title, due_date: due_date || null });
-      state.notice = { type: "ok", text: "Milestone created successfully." };
-    } catch (err) {
-      state.notice = { type: "warning", text: `Milestone was not created: ${err.message}` };
-    }
-    render();
-  },
   "toggle-task-lock": async t => {
     const context = projectContext;
     const taskId = t.dataset.taskId;
@@ -3115,10 +3119,6 @@ Object.assign(actions, {
     render();
   },
 });
-
-function rebuildPmControlsHtml() {
-  return `<div class="card section-card" style="margin-top:16px"><h2>PM Rebuild & Milestones Controls</h2><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-secondary" data-action="trigger-risk-rebuild">Risk-only Rebuild</button><button class="btn btn-primary" data-action="trigger-full-rebuild">Full Selective Rebuild</button><button class="btn btn-quiet" data-action="create-milestone">+ New Milestone</button></div></div>`;
-}
 
 Object.assign(submitters, {
   "plan-approve": async form => {

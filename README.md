@@ -219,7 +219,8 @@ draft ──review──► draft + review ──open gate──► waiting_for_
   (the published plan stays live). Approving that draft publishes the edited fields, the recalculated
   dates and the risks in one transaction; rejecting it keeps the current plan. One change draft can
   be open at a time.
-- A **selective rebuild** (Changes → *PM Rebuild & Milestones Controls*) re-runs Agent 3 with the
+- A **selective rebuild** (Decisions → *Structured options* → **Record & apply rebuild**, or the
+  internal `/projects/{id}/rebuild` endpoint) re-runs Agent 3 with the
   published windows pinned for locked, completed and in-flight work, restarts blocked or overdue
   not-started work from today, and stages its successor draft. It returns `409` if a draft is
   already waiting, so rebuilds never stack.

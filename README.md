@@ -359,3 +359,5 @@ Honest list, so nobody is surprised in a demo:
 - Branch names describe the work (`feature/…`, `fix/…`).
 - Definition of Done: tests pass, UI is wired end to end, `.env.example` is up to date, and the
   migration chain still has **one head**.
+
+## try it now : https://nexus-depi-production.up.railway.app/

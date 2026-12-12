@@ -17,15 +17,16 @@ from helpers import (
 MEMBER = {
     "name": "Omar Hassan",
     "role_title": "Backend Developer",
+    "seniority": "Senior",
     "skills": ["python", "fastapi"],
     "capacity_hours_per_week": 30,
     "available_from": "2026-11-01",
     "available_to": "2026-12-15",
 }
 CSV_OK = (
-    "name,role_title,skills,capacity_hours_per_week,available_from,available_to\n"
-    "Mona Adel,Frontend Developer,javascript;css,25,2026-11-01,2026-12-15\n"
-    "Karim Samir,QA Engineer,testing;pytest,20,,\n"
+    "name,role_title,seniority,skills,capacity_hours_per_week,available_from,available_to\n"
+    "Mona Adel,Frontend Developer,Senior,javascript;css,25,2026-11-01,2026-12-15\n"
+    "Karim Samir,QA Engineer,,testing;pytest,20,,\n"
 )
 
 
@@ -107,15 +108,17 @@ def test_update_member_and_audit(pm):
     mid = add(pm, pid).json()["id"]
     r = client.patch(
         f"/projects/{pid}/team/{mid}",
-        json={"capacity_hours_per_week": 20, "skills": ["python", "sql"]},
+        json={"capacity_hours_per_week": 20, "skills": ["python", "sql"], "seniority": "Lead"},
         headers=pm,
     )
     assert r.status_code == 200
     assert r.json()["capacity_hours_per_week"] == 20
+    assert r.json()["seniority"] == "Lead"
     assert team(pm, pid)[0]["skills"] == ["python", "sql"]
     rows = audit_rows("team.update")
     assert rows[0].before["capacity_hours_per_week"] == 30
     assert rows[0].after["capacity_hours_per_week"] == 20
+    assert rows[0].after["seniority"] == "Lead"
 
 
 def test_update_validation_and_scoping(pm):
@@ -134,6 +137,22 @@ def test_update_validation_and_scoping(pm):
     assert client.patch(f"/projects/{p2}/team/{mid}", json={"name": "X"}, headers=pm).status_code == 404
 
 
+def test_seniority_is_normalised_and_validated(pm):
+    pid = make_project(pm)["id"]
+    mid = add(pm, pid, seniority=" senior ").json()["id"]
+    assert team(pm, pid)[0]["seniority"] == "Senior"
+    assert (
+        client.patch(f"/projects/{pid}/team/{mid}", json={"seniority": "Lead"}, headers=pm).json()["seniority"]
+        == "Lead"
+    )
+    r = client.patch(f"/projects/{pid}/team/{mid}", json={"seniority": ""}, headers=pm)
+    assert r.status_code == 200 and r.json()["seniority"] is None
+    assert (
+        client.patch(f"/projects/{pid}/team/{mid}", json={"seniority": "Principal"}, headers=pm).status_code
+        == 422
+    )
+
+
 def test_delete_member(pm):
     pid = make_project(pm)["id"]
     mid = add(pm, pid).json()["id"]
@@ -150,13 +169,15 @@ def test_csv_import_success(pm):
     members = team(pm, pid)
     assert [m["name"] for m in members] == ["Mona Adel", "Karim Samir"]
     assert members[0]["skills"] == ["javascript", "css"]
+    assert members[0]["seniority"] == "Senior"
     assert members[1]["available_from"] is None
+    assert members[1]["seniority"] is None
     assert audit_rows("team.import")[0].after["count"] == 2
 
 
 def test_csv_import_is_all_or_nothing(pm):
     pid = make_project(pm)["id"]
-    bad = CSV_OK + "Nour Fathy,Designer,figma,abc,,\n"
+    bad = CSV_OK + "Nour Fathy,Designer,Mid,figma,abc,,\n"
     r = import_csv(pm, pid, bad)
     assert r.status_code == 422
     detail = r.json()["detail"]

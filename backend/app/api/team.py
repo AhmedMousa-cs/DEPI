@@ -24,6 +24,7 @@ router = APIRouter(prefix="/projects/{project_id}", tags=["team"])
 CSV_COLUMNS = [
     "name",
     "role_title",
+    "seniority",
     "skills",
     "capacity_hours_per_week",
     "available_from",
@@ -40,6 +41,7 @@ def _snapshot(m: TeamMember) -> dict:
     return {
         "name": m.name,
         "role_title": m.role_title,
+        "seniority": m.seniority,
         "skills": list(m.skills or []),
         "capacity_hours_per_week": m.capacity_hours_per_week,
         "available_from": _j(m.available_from),

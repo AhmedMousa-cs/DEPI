@@ -82,6 +82,7 @@ class TeamMember(Base):
     )
     name: Mapped[str] = mapped_column(String(120))
     role_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    seniority: Mapped[str | None] = mapped_column(String(40), nullable=True)
     skills: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
     capacity_hours_per_week: Mapped[float] = mapped_column(Float, default=40)
     available_from: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -38,10 +38,11 @@ def _seed_story_task(project_id, title, *, estimate, status="todo", start=None, 
         return task.id
 
 
-def _seed_member(project_id, name, *, role="Dev", capacity=40.0, skills=None):
+def _seed_member(project_id, name, *, role="Dev", capacity=40.0, skills=None, seniority=None):
     with SessionLocal() as s:
         m = TeamMember(project_id=project_id, name=name, role_title=role,
-                       skills=skills or [], capacity_hours_per_week=capacity, is_leader=False)
+                       skills=skills or [], seniority=seniority,
+                       capacity_hours_per_week=capacity, is_leader=False)
         s.add(m)
         s.commit()
         return m.id
@@ -279,7 +280,8 @@ def test_chat_rejects_history_without_a_user_message(no_langfuse):
 def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
     pm = pm_headers()
     pid = make_project(pm, name="History project")["id"]
-    member = _seed_member(pid, "Ahmed Advisor", capacity=20.0)
+    member = _seed_member(pid, "Ahmed Advisor", capacity=20.0,
+                          skills=["python", "sql"], seniority="Senior")
     _seed_story_task(pid, "Overdue work", estimate=8, start=TODAY - timedelta(days=9),
                      end=TODAY - timedelta(days=2), member_id=member)
     _seed_story_task(pid, "Unassigned work", estimate=6, start=TODAY, end=TODAY + timedelta(days=4))
@@ -327,6 +329,8 @@ def test_chat_history_is_capped_and_snapshot_backs_the_answer(no_langfuse):
     person = next(p for p in snapshot["people"] if p["name"] == "Ahmed Advisor")
     assert any(pr["id"] == pid for pr in person["projects"])
     assert person["hours_per_week"] > 0
+    assert person["seniority"] == "Senior"
+    assert person["skills"] == ["python", "sql"]
     assert "cross_project_overload" in snapshot
     assert snapshot["risks_total"] >= len(snapshot["risks"])
     assert any(p["id"] == pid and p["unassigned_tasks"] == 1 for p in snapshot["projects"])

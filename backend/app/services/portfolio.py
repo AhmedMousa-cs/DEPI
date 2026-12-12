@@ -15,6 +15,7 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.audit import write_audit
 from app.db.models import (
     CoverageReport,
@@ -81,6 +82,9 @@ OPTION_CHANGES_MAX = 400
 ASSUMPTION_MAX = 160
 EVIDENCE_LABEL_MAX = 160
 SUGGESTION_TITLE_MAX = 160
+# Keep structured portfolio replies comfortably below Groq's free-tier TPM ceiling.
+ASSISTANT_MAX_OUTPUT_TOKENS = 1200
+ASSISTANT_MAX_HISTORY_CHARS = 8000
 
 
 def _clip(text: str, limit: int) -> str:
@@ -247,6 +251,8 @@ def portfolio_resources(db: Session, user) -> dict:
             "member_id": m.id,
             "name": m.name,
             "role": m.role_title,
+            "seniority": m.seniority,
+            "skills": list(m.skills or []),
             "project_id": pid,
             "project_name": project_names.get(pid, f"#{pid}"),
             "capacity_hours_per_week": capacity,
@@ -307,7 +313,7 @@ def cross_project_overload_from_rows(rows: list[dict]) -> list[dict]:
     by_name: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         key = " ".join((row.get("name") or "").lower().split())
-        if key:
+        if key and float(row.get("hours_per_week") or 0) > 0:
             by_name[key].append(row)
 
     overloaded: list[dict] = []
@@ -471,9 +477,17 @@ def _people_summary(rows: list[dict]) -> list[dict]:
     for r in rows:
         person = by_name.setdefault(r["name"], {
             "name": r["name"], "role": r["role"],
+            "seniority": r.get("seniority"), "skills": [],
             "hours_per_week": 0.0, "capacity_hours_per_week": 0.0,
             "assigned_tasks": 0, "projects": [],
         })
+        if not person["seniority"] and r.get("seniority"):
+            person["seniority"] = r["seniority"]
+        for skill in r.get("skills") or []:
+            if len(person["skills"]) >= 6:
+                break
+            if skill not in person["skills"]:
+                person["skills"].append(skill)
         person["hours_per_week"] += float(r["hours_per_week"] or 0)
         person["assigned_tasks"] += int(r["assigned_tasks"] or 0)
         person["capacity_hours_per_week"] = max(
@@ -513,7 +527,7 @@ def _chat_snapshot(db: Session, user) -> dict:
             "type": r["type"], "severity": r["severity"], "project_name": r["project_name"],
             "message": r["message"][:180], "suggestion": r["suggestion"][:180],
         }
-        for r in risks["risks"][:16]
+        for r in risks["risks"][:8]
     ]
     return {
         "today": date.today().isoformat(),
@@ -554,10 +568,23 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
     daily budget, agent_runs, audit and Langfuse tracing all apply.
     """
     snapshot = _chat_snapshot(db, user)
-    history = [
+    recent = [
         {"role": m["role"], "content": m["content"]}
         for m in messages[-12:]
     ]
+    # Preserve the latest exchange and progressively drop older context when needed.
+    # The portfolio snapshot is refreshed on every turn, so old chat is lower priority.
+    history = []
+    remaining = ASSISTANT_MAX_HISTORY_CHARS
+    for message in reversed(recent):
+        if remaining <= 0:
+            break
+        content = message["content"]
+        if len(content) > remaining:
+            content = content[-remaining:] if message["role"] == "user" else content[:remaining]
+        history.append({"role": message["role"], "content": content})
+        remaining -= len(content)
+    history.reverse()
     payload = {
         "snapshot": snapshot,
         "conversation": history,
@@ -581,6 +608,7 @@ def portfolio_chat(db: Session, user, messages: list[dict]) -> dict:
         prompt_version=ASSISTANT_PROMPT_VERSION,
         messages=llm_messages,
         schema=PortfolioChatOutput,
+        max_output_tokens=min(ASSISTANT_MAX_OUTPUT_TOKENS, settings.llm_max_output_tokens),
     )
     parsed: PortfolioChatOutput = run.parsed
 

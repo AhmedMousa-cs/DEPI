@@ -38,9 +38,15 @@ NEXUS splits the job:
 | 8 | **Rebuild** | Agent 3 | Selective re-schedule: locked/published/in-flight windows pinned, blocked or overdue work restarted from today, a successor draft with a real diff | PM approves the draft in Plan review |
 | 9 | **Decisions** | — | Four computed trade-off options (absorb, reassign, defer to a milestone, fast-track) with feasibility, impact and affected tasks; applying one enforces its constraints in a rebuild | PM saves & applies → approves the draft |
 | 10 | **Changes** | — | Field-level diff, deterministic impact, a staged draft plan | PM accepts a proposal → approves the draft in Plan review |
-| 11 | **Portfolio** | — | Cross-project health, resources, risks, assistant chat | PM only |
+| 11 | **Portfolio** | — | Cross-project health, resources (role, seniority, skills, capacity), risks, assistant chat | PM only |
 | 12 | **Report** | — | PDF status report with Gantt, risks and Arabic shaping | PM only |
 | 13 | **Knowledge graph** | GraphRAG | Project-scoped nodes and edges from real foreign keys, plus candidate concepts extracted from notes; cited, bounded retrieval for questions such as "what depends on this task?" | PM reviews candidate edges before they count as verified |
+
+The **Team** tab holds the roster the planner assigns from: name, role title, seniority
+(Junior / Mid / Senior / Lead), skills, weekly capacity and availability, with a validated,
+all-or-nothing CSV import, a CSV export and Team Leader promotion. The **Portfolio** tab aggregates
+that capacity across every active project, so a person who looks fine inside one project can still be
+over capacity once their memberships overlap.
 
 Everything is available in **English and Arabic (RTL)**, with a **dark mode**.
 
@@ -144,6 +150,10 @@ flowchart TD
   rejected and retried, never partially applied.
 - **Deterministic checks own the facts**: critical path, capacity overload, dependency timing and
   delivery health come from `services/plan_health.py`, `plan_rules.py` and `scheduling.py`.
+- **Cross-project capacity is one number**: the resource check sums a person's weekly hours across
+  every active project in the overlapping window, so a membership can pass inside each project and
+  still exceed 100% in total. The warning names the projects, dates and hours behind it instead of
+  silently clipping the load.
 - **Evidence caps confidence**: with no tasks, no target date or unassigned work, Agent 4 cannot
   report `high` confidence — the cap reason is stored as a `limitation`.
 - **Verdict consistency**: a `blocked` verdict cannot carry an `approve` recommendation.
@@ -260,7 +270,7 @@ make eval-agent4
 make eval-graphrag          # opt-in GraphRAG grounding judge (skipped without GROQ_API_KEY)
 ```
 
-Current state: **804 backend tests**, 83 test modules, deterministic golden projects A/B/C, a
+Current state: **822 backend tests**, 84 test modules, deterministic golden projects A/B/C, a
 DeepEval tool-correctness suite for Agent 4, and graph API/security/performance coverage.
 
 > Run only **one** pytest session at a time — every run rebuilds the shared `nexus_test` database.
@@ -275,9 +285,10 @@ CI (`.github/workflows/ci.yml`) runs the backend suite, the deterministic evals 
 ```
 backend/
   app/
-    api/            FastAPI routers (auth, projects, sources, scope, planning,
-                    scheduling, plan, changes, events, rebuild, decisions,
-                    knowledge-graph, portfolio, reports, jobs, users)
+    api/            FastAPI routers (auth, users, projects, team, sources, scope,
+                    planning, scheduling, plan, changes, events, rebuild, decisions,
+                    review, orchestrator, supervisor, notifications, portfolio,
+                    reports, jobs, graph, knowledge-graph)
     agents/         Agent 1–4 + graph concept extraction + prompts (versioned .md files)
                     + deterministic checks
     services/       jobs queue, plan versions/gate, plan health & rules, delivery,
@@ -287,7 +298,7 @@ backend/
                     graph reads, save_*)
     db/             SQLAlchemy models + session
     schemas/        Pydantic contracts
-  alembic/versions/ 22 migrations, single head
+  alembic/versions/ 23 migrations, single head
   tests/            pytest modules, including graph API, security and performance
 frontend/
   index.html        cache-busted app.js / styles.css
@@ -321,8 +332,9 @@ demo_data/          brief, transcript and team CSV for the demo project
 
 Honest list, so nobody is surprised in a demo:
 
-- **There is no Agent 5 / portfolio-level supervisor.** Risks and health are computed across
-  projects, but no agent sits above the portfolio and proposes cross-project actions.
+- **There is no autonomous Agent 5.** Portfolio supervision is a deterministic rule layer
+  (`app/supervisor/rules.py`) with PM-only dispositions; the model only phrases each alert. Nothing
+  above the portfolio can reassign people or edit a plan on its own.
 - **Rebuilds are PM-triggered.** An execution update or a stale draft does not invalidate or
   rebuild a plan automatically; the PM decides. Applying a decision is the one action that triggers
   its own rebuild.

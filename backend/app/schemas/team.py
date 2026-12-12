@@ -11,6 +11,21 @@ def _clean_skills(values: list[str] | None) -> list[str]:
     return out
 
 
+SENIORITY_LEVELS = ("Junior", "Mid", "Senior", "Lead")
+
+
+def _clean_seniority(value: str | None) -> str | None:
+    if value is None:
+        return None
+    v = value.strip()
+    if not v:
+        return None
+    for level in SENIORITY_LEVELS:
+        if v.lower() == level.lower():
+            return level
+    raise ValueError("seniority must be one of: " + ", ".join(SENIORITY_LEVELS))
+
+
 def _check_dates(a: date | None, b: date | None) -> None:
     if a and b and b < a:
         raise ValueError("available_to must not be before available_from")
@@ -21,6 +36,7 @@ class TeamMemberCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=120)
     role_title: str | None = Field(default=None, max_length=120)
+    seniority: str | None = Field(default=None, max_length=40)
     skills: list[str] = Field(default_factory=list)
     capacity_hours_per_week: float = Field(default=40, ge=0, le=168)
     available_from: date | None = None
@@ -30,6 +46,11 @@ class TeamMemberCreate(BaseModel):
     @classmethod
     def _skills(cls, v):
         return _clean_skills(v)
+
+    @field_validator("seniority")
+    @classmethod
+    def _seniority(cls, v):
+        return _clean_seniority(v)
 
     @model_validator(mode="after")
     def _dates(self):
@@ -42,6 +63,7 @@ class TeamMemberUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     role_title: str | None = Field(default=None, max_length=120)
+    seniority: str | None = Field(default=None, max_length=40)
     skills: list[str] | None = None
     capacity_hours_per_week: float | None = Field(default=None, ge=0, le=168)
     available_from: date | None = None
@@ -59,6 +81,11 @@ class TeamMemberUpdate(BaseModel):
     def _skills(cls, v):
         return _clean_skills(v)
 
+    @field_validator("seniority")
+    @classmethod
+    def _seniority(cls, v):
+        return _clean_seniority(v)
+
     @model_validator(mode="after")
     def _dates(self):
         _check_dates(self.available_from, self.available_to)
@@ -72,6 +99,7 @@ class TeamMemberOut(BaseModel):
     project_id: int
     name: str
     role_title: str | None
+    seniority: str | None
     skills: list[str]
     capacity_hours_per_week: float
     available_from: date | None

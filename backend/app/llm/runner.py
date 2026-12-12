@@ -44,13 +44,17 @@ def run_structured(*, project_id: int | None, job_id: int | None, agent: str, pr
                    model_factory: Callable[[], Any] = get_llm_model, call: Callable[..., Any] = structured_call,
                    tracer: Tracer | None = None,
                    reserve_input_tokens: int | None = None,
-                   reserve_output_tokens: int | None = None) -> StructuredRun:
+                   reserve_output_tokens: int | None = None,
+                   max_output_tokens: int | None = None) -> StructuredRun:
     limit = max_attempts or settings.llm_max_attempts
     model_name = settings.model_llm
     est_in = estimate_input_tokens(messages)
 
     reserved_input = est_in * limit if reserve_input_tokens is None else reserve_input_tokens
-    reserved_output = settings.llm_max_output_tokens * limit if reserve_output_tokens is None else reserve_output_tokens
+    output_limit = settings.llm_max_output_tokens if max_output_tokens is None else max_output_tokens
+    if not isinstance(output_limit, int) or isinstance(output_limit, bool) or output_limit < 1:
+        raise ValueError("max_output_tokens must be a positive integer")
+    reserved_output = output_limit * limit if reserve_output_tokens is None else reserve_output_tokens
 
     if (not isinstance(reserved_input, int) or isinstance(reserved_input, bool)
             or not isinstance(reserved_output, int) or isinstance(reserved_output, bool)
@@ -73,7 +77,7 @@ def run_structured(*, project_id: int | None, job_id: int | None, agent: str, pr
     with tracer.generation(name=agent, model=model_name, metadata=meta, session_id=session_id) as gen:
         try:
             result = call(model=model_factory(), messages=messages, schema=schema, max_attempts=limit,
-                          max_tokens=settings.llm_max_output_tokens)
+                          max_tokens=output_limit)
             parsed = unwrap_parsed(result, schema)
             try:
                 usage, note = extract_usage(result), None
